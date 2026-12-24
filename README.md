@@ -19,8 +19,7 @@ Marketplace: https://railway.com/workspace/templates/00145ba5-1f07-4ccc-82d1-471
    `host:port` for the proxy.
 4. Leave the proxy address alone — the container auto-detects Railway's
    `RAILWAY_TCP_PROXY_DOMAIN` + `RAILWAY_TCP_PROXY_PORT`, prints the exact
-   `ssh` command, resolves the IPv4 (`SSH IPv4:PORT ...`), and can serve a
-   browser info page via `SSH_INFO_PORT`.
+   `ssh` command and resolves the IPv4 (`SSH IPv4:PORT ...`).
 5. Connect:
 
 ```bash
@@ -56,7 +55,6 @@ Generate the password with Railway's secret generator:
 
 ```bash
 railway variables --set "SSH_USER=root" --set 'SSH_PASSWORD=${{secret(24)}}'
-railway variables --set "SSH_INFO_PORT=8080"   # optional: browser info page port
 ```
 
 Then read it back:
