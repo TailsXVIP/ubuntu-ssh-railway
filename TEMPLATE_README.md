@@ -35,7 +35,9 @@ external service is required.
 
 ### Deployment Dependencies
 
-- A Railway project with a TCP proxy on port `2222`.
+- A Railway project with a TCP proxy on port `2222`. Optionally set
+  `SSH_ADDRESS=IP:PORT` (numbers only, e.g. `203.0.113.10:12345`) to have the
+  container print the exact `ssh` login command at boot.
 - The image is built from `Dockerfile` in
   `https://github.com/TailsXVIP/ubuntu-ssh-railway`.
 - `openssh-server` and `passwd` are installed from Ubuntu 24.04 apt repositories
