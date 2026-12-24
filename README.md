@@ -18,8 +18,10 @@ Marketplace: https://railway.com/workspace/templates/00145ba5-1f07-4ccc-82d1-471
 3. **Settings → Networking → TCP Proxy** → add port `2222`. Railway shows
    `host:port` for the proxy.
 4. (Optional) Put that proxy address in the `SSH_ADDRESS` variable as
-   `IP:PORT`, numbers and dots only (e.g. `203.0.113.10:12345`). The container
-   validates it and prints the exact `ssh` command at boot.
+   `HOST:PORT` (e.g. `sakura.proxy.rlwy.net:18390` or `203.0.113.10:12345`).
+   When `SSH_ADDRESS` is unset, the container auto-detects Railway's
+   `RAILWAY_TCP_PROXY_DOMAIN` + `RAILWAY_TCP_PROXY_PORT` and prints the exact
+   `ssh` command at boot.
 5. Connect:
 
 ```bash
@@ -34,18 +36,19 @@ ssh -p <TCP_PROXY_PORT> root@<TCP_PROXY_HOST>
 | `SSH_PASSWORD` | yes      | –       | Password for the SSH user. Use `${{secret(24)}}` |
 | `SSH_USER`     | no       | `root`  | Login user. Created if it does not exist         |
 | `SSH_PORT`     | no       | `2222`  | Port sshd listens on — point the TCP proxy here  |
-| `SSH_ADDRESS`  | no       | –       | Public proxy endpoint `IP:PORT`, digits only (e.g. `203.0.113.10:12345`) |
+| `SSH_ADDRESS`  | no       | –       | Public proxy endpoint `HOST:PORT` (e.g. `sakura.proxy.rlwy.net:18390`) |
 
-`SSH_ADDRESS` is validated at boot: exactly four IPv4 octets (0-255) and a port
-from 1 to 65535, with numbers and dots only, so `0.0.0.0:0` or hostnames are
-rejected. When set, the log prints the exact login command
-(`ssh -p <PORT> <user>@<IP>`).
+`SSH_ADDRESS` is validated at boot: a hostname (e.g. `sakura.proxy.rlwy.net`) or
+IPv4 address (four octets, 0-255) followed by a port from 1 to 65535 (e.g.
+`sakura.proxy.rlwy.net:18390` or `203.0.113.10:12345`). Bare `IP` values and
+out-of-range octets/ports are rejected. When set (or auto-detected), the log
+prints the exact login command (`ssh -p <PORT> <user>@<HOST>`).
 
 Generate the password with Railway's secret generator:
 
 ```bash
 railway variables --set "SSH_USER=root" --set 'SSH_PASSWORD=${{secret(24)}}'
-railway variables --set "SSH_ADDRESS=203.0.113.10:12345"   # optional: proxy IP:PORT
+railway variables --set "SSH_ADDRESS=sakura.proxy.rlwy.net:18390"   # optional: proxy HOST:PORT
 ```
 
 Then read it back:
