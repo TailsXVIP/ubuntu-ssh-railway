@@ -47,6 +47,13 @@ rejected. If `IP_PORT` is unset, Railway's
 at all the container stops with a clear error. The log prints the exact login
 command (`ssh -p <PORT> <user>@<HOST>`).
 
+### Optional: write the IPv4 back into `IP_PORT`
+
+If you add a `RAILWAY_API_TOKEN` variable (a Railway API token), the container
+writes the resolved `IPv4:PORT` into the `IP_PORT` variable after deploy, so
+the address is visible in the Variables tab. It only runs when `IP_PORT` was
+auto-detected — a manual value is never overwritten.
+
 Generate the password with Railway's secret generator:
 
 ```bash

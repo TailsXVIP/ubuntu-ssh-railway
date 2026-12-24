@@ -37,8 +37,10 @@ SSH_PASSWORD="${SSH_PASSWORD:-}"
 # Railway shows for the TCP proxy). SSH_ADDRESS is kept as a legacy alias.
 IP_PORT="${IP_PORT:-}"
 SSH_ADDRESS="${SSH_ADDRESS:-}"
+IP_PORT_MANUAL=0
 if [ -n "$IP_PORT" ]; then
   SSH_ADDRESS="$IP_PORT"
+  IP_PORT_MANUAL=1
 fi
 
 # ---- SSH_USER --------------------------------------------------------------
@@ -137,6 +139,40 @@ if [ -n "$SSH_ADDRESS" ]; then
   log "public endpoint IP_PORT=${SSH_ADDRESS}"
 fi
 
+# If the proxy is a hostname, resolve an IPv4 for clients that need a numeric
+# address. Best-effort: DNS may be unavailable.
+SSH_IPV4=""
+case "$SSH_HOST" in
+  '' | *[!0-9.]*)
+    if command -v getent >/dev/null 2>&1; then
+      SSH_IPV4="$(getent ahostsv4 "$SSH_HOST" 2>/dev/null | awk '{print $1; exit}')"
+    fi
+    ;;
+esac
+
+# ---- Optional: write the resolved IPv4 back into the IP_PORT variable ------
+# Needs a Railway API token in RAILWAY_API_TOKEN and only runs when the
+# address was auto-detected, so a manual IP_PORT is never overwritten.
+if [ "$IP_PORT_MANUAL" -eq 0 ] && [ -n "$SSH_IPV4" ] \
+  && [ -n "${RAILWAY_API_TOKEN:-}" ] \
+  && [ -n "${RAILWAY_PROJECT_ID:-}" ] \
+  && [ -n "${RAILWAY_ENVIRONMENT_ID:-}" ] \
+  && command -v curl >/dev/null 2>&1; then
+  _input="{\"projectId\":\"$RAILWAY_PROJECT_ID\",\"environmentId\":\"$RAILWAY_ENVIRONMENT_ID\",\"name\":\"IP_PORT\",\"value\":\"$SSH_IPV4:$SSH_PUBLIC_PORT\",\"skipDeploys\":true}"
+  if [ -n "${RAILWAY_SERVICE_ID:-}" ]; then
+    _input="{\"projectId\":\"$RAILWAY_PROJECT_ID\",\"environmentId\":\"$RAILWAY_ENVIRONMENT_ID\",\"serviceId\":\"$RAILWAY_SERVICE_ID\",\"name\":\"IP_PORT\",\"value\":\"$SSH_IPV4:$SSH_PUBLIC_PORT\",\"skipDeploys\":true}"
+  fi
+  _payload="{\"query\":\"mutation(\$input: VariableUpsertInput!) { variableUpsert(input: \$input) }\",\"variables\":{\"input\":$_input}}"
+  if curl -sS -m 15 -X POST https://backboard.railway.com/graphql/v2 \
+    -H "Authorization: Bearer ${RAILWAY_API_TOKEN}" \
+    -H 'Content-Type: application/json' \
+    -d "${_payload}" >/dev/null 2>&1; then
+    log "wrote resolved IPv4 to IP_PORT variable: ${SSH_IPV4}:${SSH_PUBLIC_PORT}"
+  else
+    log "could not write the IP_PORT variable (Railway API call failed)"
+  fi
+fi
+
 # ---- Set the password ------------------------------------------------------
 # printf, not echo: passwords may contain backslashes.
 if [ "$SSH_USER" = "root" ]; then
@@ -178,19 +214,9 @@ ssh-keygen -A >/dev/null
 # ---- Report ---------------------------------------------------------------
 log "sshd listening on 0.0.0.0:${SSH_PORT} (user: ${SSH_USER})"
 log "connect with: ssh -p ${SSH_PUBLIC_PORT} ${SSH_USER}@${SSH_HOST}"
-
-# If the proxy is a hostname, also print a resolved IPv4 for clients that
-# need a numeric address. Resolution is best-effort (DNS may be unavailable).
-case "$SSH_HOST" in
-  '' | *[!0-9.]*)
-    if command -v getent >/dev/null 2>&1; then
-      SSH_IPV4="$(getent ahostsv4 "$SSH_HOST" 2>/dev/null | awk '{print $1; exit}')"
-      if [ -n "$SSH_IPV4" ]; then
-        log "IPv4 endpoint: ${SSH_IPV4}:${SSH_PUBLIC_PORT}"
-        log "connect with IPv4: ssh -p ${SSH_PUBLIC_PORT} ${SSH_USER}@${SSH_IPV4}"
-      fi
-    fi
-    ;;
-esac
+if [ -n "$SSH_IPV4" ]; then
+  log "IPv4 endpoint: ${SSH_IPV4}:${SSH_PUBLIC_PORT}"
+  log "connect with IPv4: ssh -p ${SSH_PUBLIC_PORT} ${SSH_USER}@${SSH_IPV4}"
+fi
 
 exec /usr/sbin/sshd -D -e -p "${SSH_PORT}"
