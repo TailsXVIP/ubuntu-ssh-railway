@@ -38,7 +38,9 @@ external service is required.
 - The template adds a TCP proxy on port `2222` automatically. The container
   auto-detects Railway's `RAILWAY_TCP_PROXY_DOMAIN`/`RAILWAY_TCP_PROXY_PORT`,
   prints the exact `ssh` login command, and resolves the proxy to an IPv4
-  address (`SSH IPv4:PORT ...`).
+  address (`SSH IPv4:PORT ...`). The generated domain serves an info page
+  (vCPU, RAM, disk, SSH `IPv4:PORT`) that is locked behind `WEB_PASSWORD`:
+  open `https://<domain>/?key=<WEB_PASSWORD>`.
 - `SSH_USER` defaults to `root` and can be left empty to use that default.
   `SSH_PORT` defaults to `2222`.
 - The image is built from `Dockerfile` in

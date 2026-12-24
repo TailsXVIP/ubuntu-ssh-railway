@@ -33,6 +33,8 @@ valid_port() {
 SSH_USER="${SSH_USER:-root}"
 SSH_PORT="${SSH_PORT:-2222}"
 SSH_PASSWORD="${SSH_PASSWORD:-}"
+# WEB_PASSWORD locks the browser info page (empty = info page disabled).
+WEB_PASSWORD="${WEB_PASSWORD:-}"
 # IP_PORT is the public proxy address in HOST:PORT form (e.g. the value
 # Railway shows for the TCP proxy). SSH_ADDRESS is kept as a legacy alias.
 IP_PORT="${IP_PORT:-}"
@@ -232,27 +234,93 @@ if [ -z "$INFO_PORT" ] || [ "$INFO_PORT" = "$SSH_PORT" ]; then
     INFO_PORT="${SSH_INFO_PORT:-8080}"
   fi
 fi
+# The info page is locked behind WEB_PASSWORD: no password, no page.
 if [ -n "$INFO_PORT" ] && [ "$INFO_PORT" != "$SSH_PORT" ] \
+  && [ -n "$WEB_PASSWORD" ] \
   && command -v python3 >/dev/null 2>&1; then
   cat > /tmp/ssh-info.py <<'PY'
 import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import urlparse, parse_qs
+import shutil
+from datetime import timedelta
 
+secret = os.environ.get("SSH_INFO_PASSWORD", "")
 user = os.environ.get("SSH_INFO_USER", "")
 hostport = os.environ.get("SSH_INFO_HOSTPORT", "")
 ipport = os.environ.get("SSH_INFO_IPPORT", "")
-lines = ["SSH connection info", "", "user: " + user, "endpoint: " + hostport]
-if ipport:
-    lines += ["SSH IPv4:PORT " + ipport,
-              "connect: ssh -p " + ipport.split(":")[1] + " " + user + "@" + ipport.split(":")[0]]
-body = ("\n".join(lines) + "\n").encode()
+
+locked = b"locked: set the WEB_PASSWORD variable to enable this page\n"
+denied = b"denied: add ?key=<WEB_PASSWORD> to the URL\n"
+
+
+def system_info():
+    lines = []
+    vcpu = os.cpu_count() or 0
+    lines.append("vCPU: %s" % vcpu)
+    model = ""
+    try:
+        with open("/proc/cpuinfo") as f:
+            for line in f:
+                if line.startswith("model name"):
+                    model = line.split(":", 1)[1].strip()
+                    break
+    except OSError:
+        pass
+    if model:
+        lines.append("CPU: %s" % model)
+    mem_t = mem_a = None
+    try:
+        with open("/proc/meminfo") as f:
+            for line in f:
+                if line.startswith("MemTotal"):
+                    mem_t = int(line.split()[1]) * 1024
+                elif line.startswith("MemAvailable"):
+                    mem_a = int(line.split()[1]) * 1024
+    except OSError:
+        pass
+    if mem_t:
+        lines.append("RAM: %.1f GiB total / %.1f GiB available" % (mem_t / 2**30, (mem_a or 0) / 2**30))
+    du = shutil.disk_usage("/")
+    lines.append("DISK: %.1f GiB total / %.1f GiB free" % (du.total / 2**30, du.free / 2**30))
+    l1, l2, l3 = os.getloadavg()
+    lines.append("LOAD: %.2f %.2f %.2f" % (l1, l2, l3))
+    try:
+        with open("/proc/uptime") as f:
+            up = timedelta(seconds=float(f.read().split()[0]))
+        lines.append("UPTIME: %s" % str(up).split(".")[0])
+    except OSError:
+        pass
+    return lines
+
+
+def render():
+    lines = ["SSH connection info", "", "user: " + user, "endpoint: " + hostport]
+    if ipport:
+        p = ipport.split(":")
+        lines += ["SSH IPv4:PORT " + ipport,
+                  "connect: ssh -p " + p[1] + " " + user + "@" + p[0]]
+    lines += ["", "system"] + system_info()
+    return ("\n".join(lines) + "\n").encode()
+
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        self.send_response(200)
+        if not secret:
+            self._send(403, locked)
+            return
+        got = parse_qs(urlparse(self.path).query).get("key", [""])[0]
+        if got != secret:
+            self._send(401, denied)
+            return
+        self._send(200, render())
+
+    def _send(self, code, body):
+        self.send_response(code)
         self.send_header("Content-Type", "text/plain; charset=utf-8")
         self.end_headers()
         self.wfile.write(body)
+
     def log_message(self, *a):
         pass
 
@@ -261,9 +329,10 @@ PY
   SSH_INFO_USER="$SSH_USER" \
   SSH_INFO_HOSTPORT="${SSH_HOST}:${SSH_PUBLIC_PORT}" \
   SSH_INFO_IPPORT="${DISPLAY_IPV4}:${SSH_PUBLIC_PORT}" \
+  SSH_INFO_PASSWORD="$WEB_PASSWORD" \
   SSH_INFO_PORT="$INFO_PORT" \
   python3 /tmp/ssh-info.py >/dev/null 2>&1 &
-  log "info page served on port ${INFO_PORT} (attach an HTTP domain to read it)"
+  log "info page served on port ${INFO_PORT} - open it with ?key=<WEB_PASSWORD>"
 fi
 
 exec /usr/sbin/sshd -D -e -p "${SSH_PORT}"
