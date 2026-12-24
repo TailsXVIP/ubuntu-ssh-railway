@@ -225,6 +225,7 @@ fi
 # in a browser. Port comes from Railway's PORT (HTTP domain) or the optional
 # SSH_INFO_PORT variable; point the HTTP domain at the same port.
 INFO_PORT="${PORT:-${SSH_INFO_PORT:-}}"
+log "debug: INFO_PORT='$INFO_PORT' python3=$(command -v python3 2>/dev/null || echo missing)"
 if [ -n "$INFO_PORT" ] && [ "$INFO_PORT" != "$SSH_PORT" ] \
   && command -v python3 >/dev/null 2>&1; then
   cat > /tmp/ssh-info.py <<'PY'
