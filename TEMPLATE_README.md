@@ -35,12 +35,11 @@ external service is required.
 
 ### Deployment Dependencies
 
-- The template adds a TCP proxy on port `2222` automatically. Leave
-  `IP_PORT` empty and the container auto-detects Railway's
-  `RAILWAY_TCP_PROXY_DOMAIN`/`RAILWAY_TCP_PROXY_PORT`, prints the exact
-  `ssh` login command, and resolves the proxy to an IPv4 address for you.
-  You can also set `IP_PORT` yourself as `IPv4:PORT` (e.g.
-  `203.0.113.10:12345`) or `hostname:PORT`.
+- The template adds a TCP proxy on port `2222` automatically. The container
+  auto-detects Railway's `RAILWAY_TCP_PROXY_DOMAIN`/`RAILWAY_TCP_PROXY_PORT`,
+  prints the exact `ssh` login command, and resolves the proxy to an IPv4
+  address (`SSH IPv4:PORT ...`). Set `SSH_INFO_PORT` (with an HTTP domain on
+  the same port) to read those details in a browser.
 - `SSH_USER` defaults to `root` and can be left empty to use that default.
   `SSH_PORT` defaults to `2222`.
 - The image is built from `Dockerfile` in
