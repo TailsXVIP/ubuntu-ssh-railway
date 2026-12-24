@@ -33,7 +33,13 @@ valid_port() {
 SSH_USER="${SSH_USER:-root}"
 SSH_PORT="${SSH_PORT:-2222}"
 SSH_PASSWORD="${SSH_PASSWORD:-}"
+# IP_PORT is the public proxy address in HOST:PORT form (e.g. the value
+# Railway shows for the TCP proxy). SSH_ADDRESS is kept as a legacy alias.
+IP_PORT="${IP_PORT:-}"
 SSH_ADDRESS="${SSH_ADDRESS:-}"
+if [ -n "$IP_PORT" ]; then
+  SSH_ADDRESS="$IP_PORT"
+fi
 
 # ---- SSH_USER --------------------------------------------------------------
 case "$SSH_USER" in
@@ -52,7 +58,7 @@ esac
 # ---- SSH_PORT --------------------------------------------------------------
 SSH_PORT="$(valid_port "$SSH_PORT" "SSH_PORT")"
 
-# ---- SSH_ADDRESS (optional, HOST:PORT) -------------------------------------
+# ---- IP_PORT / SSH_ADDRESS (HOST:PORT) -------------------------------------
 SSH_HOST=""
 SSH_PUBLIC_PORT=""
 if [ -z "$SSH_ADDRESS" ] \
@@ -62,20 +68,23 @@ if [ -z "$SSH_ADDRESS" ] \
   log "detected Railway TCP proxy ${SSH_ADDRESS}"
 fi
 
+[ -n "$SSH_ADDRESS" ] \
+  || die "IP_PORT is required in HOST:PORT form (e.g. sakura.proxy.rlwy.net:18390); attach a Railway TCP proxy or set IP_PORT"
+
 if [ -n "$SSH_ADDRESS" ]; then
   case "$SSH_ADDRESS" in
-    *[[:space:]]*) die "SSH_ADDRESS must not contain whitespace, got '$SSH_ADDRESS'" ;;
+    *[[:space:]]*) die "IP_PORT must not contain whitespace, got '$SSH_ADDRESS'" ;;
   esac
   case "$SSH_ADDRESS" in
     *:*) ;;
-    *) die "SSH_ADDRESS must be HOST:PORT (e.g. sakura.proxy.rlwy.net:18390), got '$SSH_ADDRESS'" ;;
+    *) die "IP_PORT must be HOST:PORT (e.g. sakura.proxy.rlwy.net:18390), got '$SSH_ADDRESS'" ;;
   esac
 
   SSH_HOST="${SSH_ADDRESS%:*}"
   SSH_PUBLIC_PORT="${SSH_ADDRESS##*:}"
   [ -n "$SSH_HOST" ] \
-    || die "SSH_ADDRESS must include a host before ':' (e.g. sakura.proxy.rlwy.net:18390), got '$SSH_ADDRESS'"
-  SSH_PUBLIC_PORT="$(valid_port "$SSH_PUBLIC_PORT" "SSH_ADDRESS port")"
+    || die "IP_PORT must include a host before ':' (e.g. sakura.proxy.rlwy.net:18390), got '$SSH_ADDRESS'"
+  SSH_PUBLIC_PORT="$(valid_port "$SSH_PUBLIC_PORT" "IP_PORT port")"
 
   case "$SSH_HOST" in
     *[!0-9.]*)
@@ -86,15 +95,15 @@ if [ -n "$SSH_ADDRESS" ]; then
       esac
       SSH_HOST="$(printf '%s' "$SSH_HOST" | tr 'A-Z' 'a-z')"
       [ "${#SSH_HOST}" -le 253 ] \
-        || die "SSH_ADDRESS hostname is too long, got '$SSH_ADDRESS'"
+        || die "IP_PORT hostname is too long, got '$SSH_ADDRESS'"
       printf '%s' "$SSH_HOST" | grep -Eq \
         '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$' \
-        || die "SSH_ADDRESS has an invalid hostname, got '$SSH_ADDRESS'"
+        || die "IP_PORT has an invalid hostname, got '$SSH_ADDRESS'"
       ;;
     *)
       # IPv4 literal: exactly four octets, each 0-255.
       printf '%s' "$SSH_HOST" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$' \
-        || die "SSH_ADDRESS must be HOST:PORT (hostname or IPv4, e.g. sakura.proxy.rlwy.net:18390), got '$SSH_ADDRESS'"
+        || die "IP_PORT must be HOST:PORT (hostname or IPv4, e.g. sakura.proxy.rlwy.net:18390), got '$SSH_ADDRESS'"
 
       OLD_IFS="$IFS"
       IFS='.'
@@ -103,7 +112,7 @@ if [ -n "$SSH_ADDRESS" ]; then
         _n="$(strip_zeros "$octet")"
         if [ "$_n" -gt 255 ]; then
           IFS="$OLD_IFS"
-          die "SSH_ADDRESS has an invalid IPv4 octet '${octet}' in '${SSH_ADDRESS}'"
+          die "IP_PORT has an invalid IPv4 octet '${octet}' in '${SSH_ADDRESS}'"
         fi
         if [ -z "$NORMALIZED_IP" ]; then
           NORMALIZED_IP="$_n"
@@ -115,13 +124,13 @@ if [ -n "$SSH_ADDRESS" ]; then
       SSH_HOST="$NORMALIZED_IP"
       case "$SSH_HOST" in
         0.0.0.0 | 255.255.255.255)
-          die "SSH_ADDRESS must be a connectable address, got '${SSH_ADDRESS}'" ;;
+          die "IP_PORT must be a connectable address, got '${SSH_ADDRESS}'" ;;
       esac
       ;;
   esac
 
   SSH_ADDRESS="${SSH_HOST}:${SSH_PUBLIC_PORT}"
-  log "public endpoint SSH_ADDRESS=${SSH_ADDRESS}"
+  log "public endpoint IP_PORT=${SSH_ADDRESS}"
 fi
 
 # ---- Set the password ------------------------------------------------------
@@ -164,10 +173,6 @@ ssh-keygen -A >/dev/null
 
 # ---- Report ---------------------------------------------------------------
 log "sshd listening on 0.0.0.0:${SSH_PORT} (user: ${SSH_USER})"
-if [ -n "$SSH_ADDRESS" ]; then
-  log "connect with: ssh -p ${SSH_PUBLIC_PORT} ${SSH_USER}@${SSH_HOST}"
-else
-  log "attach a TCP proxy to port ${SSH_PORT} or set SSH_ADDRESS=HOST:PORT to print the exact ssh command"
-fi
+log "connect with: ssh -p ${SSH_PUBLIC_PORT} ${SSH_USER}@${SSH_HOST}"
 
 exec /usr/sbin/sshd -D -e -p "${SSH_PORT}"
