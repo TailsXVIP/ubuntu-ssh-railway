@@ -253,7 +253,7 @@ HTTPServer(("0.0.0.0", int(os.environ["SSH_INFO_PORT"])), Handler).serve_forever
 PY
   SSH_INFO_USER="$SSH_USER" \
   SSH_INFO_HOSTPORT="${SSH_HOST}:${SSH_PUBLIC_PORT}" \
-  SSH_INFO_IPPORT="${SSH_IPV4}:${SSH_PUBLIC_PORT}" \
+  SSH_INFO_IPPORT="${DISPLAY_IPV4}:${SSH_PUBLIC_PORT}" \
   SSH_INFO_PORT="$INFO_PORT" \
   python3 /tmp/ssh-info.py >/dev/null 2>&1 &
   log "info page served on port ${INFO_PORT} (attach an HTTP domain to read it)"
