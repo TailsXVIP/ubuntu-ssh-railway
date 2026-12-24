@@ -34,15 +34,17 @@ ssh -p <TCP_PROXY_PORT> root@<TCP_PROXY_HOST>
 | Variable       | Required | Default | Description                                      |
 | -------------- | -------- | ------- | ------------------------------------------------ |
 | `SSH_PASSWORD` | yes      | –       | Password for the SSH user. Use `${{secret(24)}}` |
-| `SSH_USER`     | no       | `root`  | Login user. Created if it does not exist         |
+| `SSH_USER`     | no       | `root`  | Login user (letters, digits, `. _ -`, max 32). Created if it does not exist |
 | `SSH_PORT`     | no       | `2222`  | Port sshd listens on — point the TCP proxy here  |
 | `SSH_ADDRESS`  | no       | –       | Public proxy endpoint `HOST:PORT` (e.g. `sakura.proxy.rlwy.net:18390`) |
 
-`SSH_ADDRESS` is validated at boot: a hostname (e.g. `sakura.proxy.rlwy.net`) or
-IPv4 address (four octets, 0-255) followed by a port from 1 to 65535 (e.g.
-`sakura.proxy.rlwy.net:18390` or `203.0.113.10:12345`). Bare `IP` values and
-out-of-range octets/ports are rejected. When set (or auto-detected), the log
-prints the exact login command (`ssh -p <PORT> <user>@<HOST>`).
+Every variable is validated at boot. `SSH_ADDRESS` accepts a hostname (e.g.
+`sakura.proxy.rlwy.net`) or IPv4 address (four octets, 0-255) followed by a
+port from 1 to 65535 (e.g. `sakura.proxy.rlwy.net:18390` or
+`203.0.113.10:12345`). Bare `IP` values and out-of-range octets/ports are
+rejected. When set (or auto-detected from Railway's
+`RAILWAY_TCP_PROXY_DOMAIN`/`RAILWAY_TCP_PROXY_PORT`), the log prints the exact
+login command (`ssh -p <PORT> <user>@<HOST>`).
 
 Generate the password with Railway's secret generator:
 
@@ -61,5 +63,6 @@ railway variables --kv | grep SSH_PASSWORD
 
 - sshd listens on port `2222` (`SSH_PORT` overrides it); point the Railway TCP
   proxy at the same port.
-- This template enables password auth + root login. For anything beyond
-  testing, switch `SSH_USER` to a non-root user or use an SSH key.
+- `PermitRootLogin` is only enabled when `SSH_USER` is `root`.
+- This template enables password auth. For anything beyond testing, switch
+  `SSH_USER` to a non-root user or add an SSH key.

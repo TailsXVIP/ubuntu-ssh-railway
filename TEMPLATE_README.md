@@ -35,11 +35,13 @@ external service is required.
 
 ### Deployment Dependencies
 
-- A Railway project with a TCP proxy on port `2222`. Optionally set
+- The template adds a TCP proxy on port `2222` automatically. Optionally set
   `SSH_ADDRESS=HOST:PORT` (e.g. `sakura.proxy.rlwy.net:18390` or
   `203.0.113.10:12345`) to have the container print the exact `ssh` login
   command at boot. Without it, the container uses Railway's injected
   `RAILWAY_TCP_PROXY_DOMAIN` and `RAILWAY_TCP_PROXY_PORT` automatically.
+- `SSH_USER` defaults to `root` and can be left empty to use that default.
+  `SSH_PORT` defaults to `2222`.
 - The image is built from `Dockerfile` in
   `https://github.com/TailsXVIP/ubuntu-ssh-railway`.
 - `openssh-server` and `passwd` are installed from Ubuntu 24.04 apt repositories

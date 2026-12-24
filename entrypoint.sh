@@ -1,85 +1,93 @@
 #!/bin/sh
+# Ubuntu 24.04 SSH server entrypoint for Railway.
+# All configuration comes from environment variables; nothing is baked in.
 set -eu
-
-USER_NAME="${SSH_USER:-root}"
-# Fixed SSH port. Railway's TCP proxy forwards to this port; PORT is not
-# injected unless the service exposes one, so don't depend on it.
-SSH_PORT="${SSH_PORT:-2222}"
-
-# Optional: public address of the Railway TCP proxy that forwards to SSH_PORT.
-# Format: HOST:PORT — a hostname or IPv4 address plus a port, e.g.
-#   sakura.proxy.rlwy.net:18390   or   203.0.113.10:12345
-# If unset, Railway's injected RAILWAY_TCP_PROXY_DOMAIN / RAILWAY_TCP_PROXY_PORT
-# are used automatically when a TCP proxy is attached to the service.
-SSH_ADDRESS="${SSH_ADDRESS:-}"
 
 die() {
   echo "entrypoint: $*" >&2
   exit 1
 }
 
+log() {
+  echo "entrypoint: $*"
+}
+
 strip_zeros() {
-  # 000 -> 0, 007 -> 7 (POSIX, no bashisms)
+  # Normalize leading zeros: 00022 -> 22, 000 -> 0 (POSIX, no bashisms).
   _v="$(printf '%s' "$1" | sed 's/^0*//')"
   printf '%s' "${_v:-0}"
 }
 
-# ---- Validate SSH_PASSWORD -------------------------------------------------
-[ -n "${SSH_PASSWORD:-}" ] || die "SSH_PASSWORD is required (set it as a Railway variable)"
+valid_port() {
+  # $1 = value, $2 = human-readable name
+  case "$1" in
+    '' | *[!0-9]*) die "$2 must be numbers only, got '$1'" ;;
+  esac
+  _port="$(( $(strip_zeros "$1") ))"
+  [ "$_port" -ge 1 ] && [ "$_port" -le 65535 ] \
+    || die "$2 must be between 1 and 65535, got '$1'"
+  printf '%s' "$_port"
+}
 
-# ---- Validate SSH_PORT -----------------------------------------------------
-case "$SSH_PORT" in
-  '' | *[!0-9]*) die "SSH_PORT must be numbers only, got '${SSH_PORT}'" ;;
+# ---- Variables -------------------------------------------------------------
+SSH_USER="${SSH_USER:-root}"
+SSH_PORT="${SSH_PORT:-2222}"
+SSH_PASSWORD="${SSH_PASSWORD:-}"
+SSH_ADDRESS="${SSH_ADDRESS:-}"
+
+# ---- SSH_USER --------------------------------------------------------------
+case "$SSH_USER" in
+  '' | *[!a-zA-Z0-9_.-]*) die "SSH_USER must be a valid username (letters, digits, . _ -), got '$SSH_USER'" ;;
 esac
-SSH_PORT="$(( $(strip_zeros "$SSH_PORT") ))"
-[ "$SSH_PORT" -ge 1 ] && [ "$SSH_PORT" -le 65535 ] \
-  || die "SSH_PORT must be between 1 and 65535, got '${SSH_PORT}'"
+[ "${#SSH_USER}" -le 32 ] || die "SSH_USER is too long (max 32 characters)"
 
-# ---- Resolve SSH_ADDRESS from Railway's TCP proxy variables ----------------
+# ---- SSH_PASSWORD ----------------------------------------------------------
+[ -n "$SSH_PASSWORD" ] || die "SSH_PASSWORD is required (set it as a Railway variable)"
+# A newline would let a password inject a second chpasswd entry.
+case "$SSH_PASSWORD" in
+  *'
+'*) die "SSH_PASSWORD must not contain a newline" ;;
+esac
+
+# ---- SSH_PORT --------------------------------------------------------------
+SSH_PORT="$(valid_port "$SSH_PORT" "SSH_PORT")"
+
+# ---- SSH_ADDRESS (optional, HOST:PORT) -------------------------------------
+SSH_HOST=""
+SSH_PUBLIC_PORT=""
 if [ -z "$SSH_ADDRESS" ] \
   && [ -n "${RAILWAY_TCP_PROXY_DOMAIN:-}" ] \
   && [ -n "${RAILWAY_TCP_PROXY_PORT:-}" ]; then
   SSH_ADDRESS="${RAILWAY_TCP_PROXY_DOMAIN}:${RAILWAY_TCP_PROXY_PORT}"
-  echo "entrypoint: detected Railway TCP proxy ${SSH_ADDRESS}"
+  log "detected Railway TCP proxy ${SSH_ADDRESS}"
 fi
 
-# ---- Validate optional SSH_ADDRESS (HOST:PORT) -----------------------------
-SSH_HOST=""
-SSH_PUBLIC_PORT=""
 if [ -n "$SSH_ADDRESS" ]; then
   case "$SSH_ADDRESS" in
     *:*) ;;
-    *) die "SSH_ADDRESS must be HOST:PORT (e.g. sakura.proxy.rlwy.net:18390), got '${SSH_ADDRESS}'" ;;
+    *) die "SSH_ADDRESS must be HOST:PORT (e.g. sakura.proxy.rlwy.net:18390), got '$SSH_ADDRESS'" ;;
   esac
 
   SSH_HOST="${SSH_ADDRESS%:*}"
   SSH_PUBLIC_PORT="${SSH_ADDRESS##*:}"
   [ -n "$SSH_HOST" ] \
-    || die "SSH_ADDRESS must include a host before ':' (e.g. sakura.proxy.rlwy.net:18390), got '${SSH_ADDRESS}'"
+    || die "SSH_ADDRESS must include a host before ':' (e.g. sakura.proxy.rlwy.net:18390), got '$SSH_ADDRESS'"
+  SSH_PUBLIC_PORT="$(valid_port "$SSH_PUBLIC_PORT" "SSH_ADDRESS port")"
 
-  case "$SSH_PUBLIC_PORT" in
-    '' | *[!0-9]*) die "SSH_ADDRESS port must be numbers only, got '${SSH_ADDRESS}'" ;;
-  esac
-  SSH_PUBLIC_PORT="$(( $(strip_zeros "$SSH_PUBLIC_PORT") ))"
-  [ "$SSH_PUBLIC_PORT" -ge 1 ] && [ "$SSH_PUBLIC_PORT" -le 65535 ] \
-    || die "SSH_ADDRESS port must be between 1 and 65535, got '${SSH_ADDRESS}'"
-
-  # Decide whether the host is an IPv4 literal (digits and dots only) or a
-  # hostname (Railway proxy domains like sakura.proxy.rlwy.net).
   case "$SSH_HOST" in
     *[!0-9.]*)
-      # Hostname: lowercase, dot-separated labels, letters/digits/hyphens.
+      # Hostname: lowercase, dot-separated labels of letters/digits/hyphens.
       SSH_HOST="$(printf '%s' "$SSH_HOST" | tr 'A-Z' 'a-z')"
+      [ "${#SSH_HOST}" -le 253 ] \
+        || die "SSH_ADDRESS hostname is too long, got '$SSH_ADDRESS'"
       printf '%s' "$SSH_HOST" | grep -Eq \
         '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$' \
-        || die "SSH_ADDRESS has an invalid hostname, got '${SSH_ADDRESS}'"
-      [ "${#SSH_HOST}" -le 253 ] \
-        || die "SSH_ADDRESS hostname is too long, got '${SSH_ADDRESS}'"
+        || die "SSH_ADDRESS has an invalid hostname, got '$SSH_ADDRESS'"
       ;;
     *)
       # IPv4 literal: exactly four octets, each 0-255.
       printf '%s' "$SSH_HOST" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$' \
-        || die "SSH_ADDRESS must be HOST:PORT (hostname or IPv4, e.g. sakura.proxy.rlwy.net:18390), got '${SSH_ADDRESS}'"
+        || die "SSH_ADDRESS must be HOST:PORT (hostname or IPv4, e.g. sakura.proxy.rlwy.net:18390), got '$SSH_ADDRESS'"
 
       OLD_IFS="$IFS"
       IFS='.'
@@ -102,41 +110,53 @@ if [ -n "$SSH_ADDRESS" ]; then
   esac
 
   SSH_ADDRESS="${SSH_HOST}:${SSH_PUBLIC_PORT}"
-  echo "entrypoint: public endpoint SSH_ADDRESS=${SSH_ADDRESS}"
+  log "public endpoint SSH_ADDRESS=${SSH_ADDRESS}"
 fi
 
 # ---- Set the password ------------------------------------------------------
-if [ "$USER_NAME" = "root" ]; then
-  echo "root:${SSH_PASSWORD}" | chpasswd
+# printf, not echo: passwords may contain backslashes.
+if [ "$SSH_USER" = "root" ]; then
+  printf '%s:%s\n' root "$SSH_PASSWORD" | chpasswd
 else
-  id -u "$USER_NAME" >/dev/null 2>&1 || useradd -m -s /bin/bash "$USER_NAME"
-  echo "${USER_NAME}:${SSH_PASSWORD}" | chpasswd
+  id -u "$SSH_USER" >/dev/null 2>&1 \
+    || useradd -m -s /bin/bash "$SSH_USER"
+  printf '%s:%s\n' "$SSH_USER" "$SSH_PASSWORD" | chpasswd
 fi
 
 # ---- Configure sshd --------------------------------------------------------
-# Drop-in wins over the defaults because it is included first (00- prefix).
+# sshd needs this at runtime; /run can be a fresh tmpfs on some platforms.
+mkdir -p /run/sshd
+
 mkdir -p /etc/ssh/sshd_config.d
+if [ "$SSH_USER" = "root" ]; then
+  PERMIT_ROOT_LOGIN="yes"
+else
+  PERMIT_ROOT_LOGIN="no"
+fi
+
 cat > /etc/ssh/sshd_config.d/00-railway.conf <<EOF
 Port ${SSH_PORT}
 PasswordAuthentication yes
-PermitRootLogin yes
-UsePAM no
+PermitRootLogin ${PERMIT_ROOT_LOGIN}
 PubkeyAuthentication yes
+UsePAM no
 EOF
+
+# The drop-in is included first, so it wins over the distro defaults.
 if [ -f /etc/ssh/sshd_config ] \
   && ! grep -q '^Include /etc/ssh/sshd_config.d' /etc/ssh/sshd_config; then
   sed -i '1i Include /etc/ssh/sshd_config.d/*.conf' /etc/ssh/sshd_config
 fi
 
-ssh-keygen -A
+# Host keys are generated per container start (Railway has no persistent disk).
+ssh-keygen -A >/dev/null
 
-# ---- Print the connection details ------------------------------------------
-echo "entrypoint: sshd listening on 0.0.0.0:${SSH_PORT} (user: ${USER_NAME})"
+# ---- Report ---------------------------------------------------------------
+log "sshd listening on 0.0.0.0:${SSH_PORT} (user: ${SSH_USER})"
 if [ -n "$SSH_ADDRESS" ]; then
-  echo "entrypoint: connect with: ssh -p ${SSH_PUBLIC_PORT} ${USER_NAME}@${SSH_HOST}"
+  log "connect with: ssh -p ${SSH_PUBLIC_PORT} ${SSH_USER}@${SSH_HOST}"
 else
-  echo "entrypoint: attach a TCP proxy to port ${SSH_PORT} or set SSH_ADDRESS=HOST:PORT to print the exact ssh command"
+  log "attach a TCP proxy to port ${SSH_PORT} or set SSH_ADDRESS=HOST:PORT to print the exact ssh command"
 fi
 
 exec /usr/sbin/sshd -D -e -p "${SSH_PORT}"
-
