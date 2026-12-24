@@ -59,6 +59,12 @@ Then read it back:
 railway variables --kv | grep SSH_PASSWORD
 ```
 
+## Testing
+
+`sh tests/validate.sh` runs the entrypoint offline against stubbed system
+commands and checks the accepted/rejected variable values and the printed
+`ssh` command. No root or Railway account is needed.
+
 ## Notes
 
 - sshd listens on port `2222` (`SSH_PORT` overrides it); point the Railway TCP
