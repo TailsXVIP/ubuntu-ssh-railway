@@ -214,15 +214,18 @@ ssh-keygen -A >/dev/null
 # ---- Report ---------------------------------------------------------------
 log "sshd listening on 0.0.0.0:${SSH_PORT} (user: ${SSH_USER})"
 log "connect with: ssh -p ${SSH_PUBLIC_PORT} ${SSH_USER}@${SSH_HOST}"
+DISPLAY_IPV4="${SSH_IPV4:-$SSH_HOST}"
+log "SSH IPv4:PORT ${DISPLAY_IPV4}:${SSH_PUBLIC_PORT}"
 if [ -n "$SSH_IPV4" ]; then
-  log "SSH IPv4:PORT ${SSH_IPV4}:${SSH_PUBLIC_PORT}"
   log "connect with IPv4: ssh -p ${SSH_PUBLIC_PORT} ${SSH_USER}@${SSH_IPV4}"
 fi
 
 # ---- Optional info page ----------------------------------------------------
-# If Railway injects PORT (i.e. an HTTP domain is attached), serve a tiny page
-# with the SSH connection details so the IPv4 can be read in a browser.
-if [ -n "${PORT:-}" ] && [ "$PORT" != "$SSH_PORT" ] \
+# Serves a tiny page with the SSH connection details so the IPv4 can be read
+# in a browser. Port comes from Railway's PORT (HTTP domain) or the optional
+# SSH_INFO_PORT variable; point the HTTP domain at the same port.
+INFO_PORT="${PORT:-${SSH_INFO_PORT:-}}"
+if [ -n "$INFO_PORT" ] && [ "$INFO_PORT" != "$SSH_PORT" ] \
   && command -v python3 >/dev/null 2>&1; then
   cat > /tmp/ssh-info.py <<'PY'
 import os
@@ -251,9 +254,9 @@ PY
   SSH_INFO_USER="$SSH_USER" \
   SSH_INFO_HOSTPORT="${SSH_HOST}:${SSH_PUBLIC_PORT}" \
   SSH_INFO_IPPORT="${SSH_IPV4}:${SSH_PUBLIC_PORT}" \
-  SSH_INFO_PORT="$PORT" \
+  SSH_INFO_PORT="$INFO_PORT" \
   python3 /tmp/ssh-info.py >/dev/null 2>&1 &
-  log "info page served on port ${PORT} (attach an HTTP domain to read it)"
+  log "info page served on port ${INFO_PORT} (attach an HTTP domain to read it)"
 fi
 
 exec /usr/sbin/sshd -D -e -p "${SSH_PORT}"
