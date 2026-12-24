@@ -44,13 +44,6 @@ octets/ports are rejected. If `SSH_ADDRESS` is unset, Railway's
 at all the container stops with a clear error. The log prints the exact login
 command plus `SSH IPv4:PORT <ipv4>:<port>`.
 
-### Optional: write the IPv4 into a variable
-
-If you add a `RAILWAY_API_TOKEN` variable (a Railway API token), the container
-writes the resolved `IPv4:PORT` into the `IP_PORT` variable after deploy, so
-the address is visible in the Variables tab. It only runs when the address was
-auto-detected — a manual `SSH_ADDRESS` is never overwritten.
-
 Generate the password with Railway's secret generator:
 
 ```bash
