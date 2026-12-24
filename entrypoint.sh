@@ -215,8 +215,45 @@ ssh-keygen -A >/dev/null
 log "sshd listening on 0.0.0.0:${SSH_PORT} (user: ${SSH_USER})"
 log "connect with: ssh -p ${SSH_PUBLIC_PORT} ${SSH_USER}@${SSH_HOST}"
 if [ -n "$SSH_IPV4" ]; then
-  log "IPv4 endpoint: ${SSH_IPV4}:${SSH_PUBLIC_PORT}"
+  log "SSH IPv4:PORT ${SSH_IPV4}:${SSH_PUBLIC_PORT}"
   log "connect with IPv4: ssh -p ${SSH_PUBLIC_PORT} ${SSH_USER}@${SSH_IPV4}"
+fi
+
+# ---- Optional info page ----------------------------------------------------
+# If Railway injects PORT (i.e. an HTTP domain is attached), serve a tiny page
+# with the SSH connection details so the IPv4 can be read in a browser.
+if [ -n "${PORT:-}" ] && [ "$PORT" != "$SSH_PORT" ] \
+  && command -v python3 >/dev/null 2>&1; then
+  cat > /tmp/ssh-info.py <<'PY'
+import os
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+user = os.environ.get("SSH_INFO_USER", "")
+hostport = os.environ.get("SSH_INFO_HOSTPORT", "")
+ipport = os.environ.get("SSH_INFO_IPPORT", "")
+lines = ["SSH connection info", "", "user: " + user, "endpoint: " + hostport]
+if ipport:
+    lines += ["SSH IPv4:PORT " + ipport,
+              "connect: ssh -p " + ipport.split(":")[1] + " " + user + "@" + ipport.split(":")[0]]
+body = ("\n".join(lines) + "\n").encode()
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.end_headers()
+        self.wfile.write(body)
+    def log_message(self, *a):
+        pass
+
+HTTPServer(("0.0.0.0", int(os.environ["SSH_INFO_PORT"])), Handler).serve_forever()
+PY
+  SSH_INFO_USER="$SSH_USER" \
+  SSH_INFO_HOSTPORT="${SSH_HOST}:${SSH_PUBLIC_PORT}" \
+  SSH_INFO_IPPORT="${SSH_IPV4}:${SSH_PUBLIC_PORT}" \
+  SSH_INFO_PORT="$PORT" \
+  python3 /tmp/ssh-info.py >/dev/null 2>&1 &
+  log "info page served on port ${PORT} (attach an HTTP domain to read it)"
 fi
 
 exec /usr/sbin/sshd -D -e -p "${SSH_PORT}"

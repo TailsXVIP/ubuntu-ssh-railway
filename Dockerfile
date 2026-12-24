@@ -3,7 +3,7 @@ FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends openssh-server passwd ca-certificates curl \
+ && apt-get install -y --no-install-recommends openssh-server passwd ca-certificates curl python3 \
  && rm -rf /var/lib/apt/lists/* \
  && mkdir -p /run/sshd
 
