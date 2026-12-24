@@ -35,11 +35,12 @@ external service is required.
 
 ### Deployment Dependencies
 
-- The template adds a TCP proxy on port `2222` automatically. Set
-  `IP_PORT=HOST:PORT` (e.g. `sakura.proxy.rlwy.net:18390` or
-  `203.0.113.10:12345`) to have the container print the exact `ssh` login
-  command at boot. If unset, the container uses Railway's injected
-  `RAILWAY_TCP_PROXY_DOMAIN` and `RAILWAY_TCP_PROXY_PORT` automatically.
+- The template adds a TCP proxy on port `2222` automatically. Leave
+  `IP_PORT` empty and the container auto-detects Railway's
+  `RAILWAY_TCP_PROXY_DOMAIN`/`RAILWAY_TCP_PROXY_PORT`, prints the exact
+  `ssh` login command, and resolves the proxy to an IPv4 address for you.
+  You can also set `IP_PORT` yourself as `IPv4:PORT` (e.g.
+  `203.0.113.10:12345`) or `hostname:PORT`.
 - `SSH_USER` defaults to `root` and can be left empty to use that default.
   `SSH_PORT` defaults to `2222`.
 - The image is built from `Dockerfile` in

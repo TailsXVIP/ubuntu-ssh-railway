@@ -33,7 +33,7 @@ ssh -p <TCP_PROXY_PORT> root@<TCP_PROXY_HOST>
 | Variable       | Required | Default | Description                                      |
 | -------------- | -------- | ------- | ------------------------------------------------ |
 | `SSH_PASSWORD` | no       | random  | Password for the SSH user. If unset, a random 24-char password is generated and logged |
-| `IP_PORT`      | yes      | –       | Public proxy endpoint `HOST:PORT` (e.g. `sakura.proxy.rlwy.net:18390`). Auto-detected from Railway's TCP proxy when omitted |
+| `IP_PORT`      | no       | auto    | Public proxy endpoint `IPv4:PORT` or `hostname:PORT` (e.g. `203.0.113.10:12345`). Auto-detected from Railway's TCP proxy when omitted; the resolved IPv4 is logged at boot |
 | `SSH_USER`     | no       | `root`  | Login user (letters, digits, `. _ -`, max 32). Created if it does not exist |
 | `SSH_PORT`     | no       | `2222`  | Port sshd listens on — point the TCP proxy here  |
 | `SSH_ADDRESS`  | no       | –       | Legacy alias for `IP_PORT`                       |
