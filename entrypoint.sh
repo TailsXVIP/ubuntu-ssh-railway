@@ -64,6 +64,9 @@ fi
 
 if [ -n "$SSH_ADDRESS" ]; then
   case "$SSH_ADDRESS" in
+    *[[:space:]]*) die "SSH_ADDRESS must not contain whitespace, got '$SSH_ADDRESS'" ;;
+  esac
+  case "$SSH_ADDRESS" in
     *:*) ;;
     *) die "SSH_ADDRESS must be HOST:PORT (e.g. sakura.proxy.rlwy.net:18390), got '$SSH_ADDRESS'" ;;
   esac
@@ -77,6 +80,10 @@ if [ -n "$SSH_ADDRESS" ]; then
   case "$SSH_HOST" in
     *[!0-9.]*)
       # Hostname: lowercase, dot-separated labels of letters/digits/hyphens.
+      # A trailing dot marks a fully-qualified name; drop it for the ssh command.
+      case "$SSH_HOST" in
+        *.) SSH_HOST="${SSH_HOST%.}" ;;
+      esac
       SSH_HOST="$(printf '%s' "$SSH_HOST" | tr 'A-Z' 'a-z')"
       [ "${#SSH_HOST}" -le 253 ] \
         || die "SSH_ADDRESS hostname is too long, got '$SSH_ADDRESS'"
@@ -106,6 +113,10 @@ if [ -n "$SSH_ADDRESS" ]; then
       done
       IFS="$OLD_IFS"
       SSH_HOST="$NORMALIZED_IP"
+      case "$SSH_HOST" in
+        0.0.0.0 | 255.255.255.255)
+          die "SSH_ADDRESS must be a connectable address, got '${SSH_ADDRESS}'" ;;
+      esac
       ;;
   esac
 
