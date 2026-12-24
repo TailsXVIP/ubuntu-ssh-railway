@@ -99,7 +99,7 @@ run_case fail "IP_PORT is required" SSH_PASSWORD=pw NO_ADDR=1
 run_case fail "IP_PORT must be HOST:PORT" SSH_PASSWORD=pw IP_PORT=1.2.3.4
 run_case fail "invalid IPv4 octet" SSH_PASSWORD=pw IP_PORT=999.1.1.1:22
 run_case fail "IP_PORT port must be between 1 and 65535" SSH_PASSWORD=pw IP_PORT=host:0
-run_case fail "SSH_PASSWORD is required"
+run_case ok "generated random password"
 run_case fail "SSH_USER must be a valid username" SSH_PASSWORD=pw SSH_USER='bad user'
 run_case fail "SSH_USER must be a valid username" SSH_PASSWORD=pw SSH_USER='ro:ot'
 run_case fail "SSH_USER is too long" SSH_PASSWORD=pw SSH_USER=abcdefghijklmnopqrstuvwxyz0123456

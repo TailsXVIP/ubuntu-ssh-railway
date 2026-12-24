@@ -48,7 +48,11 @@ esac
 [ "${#SSH_USER}" -le 32 ] || die "SSH_USER is too long (max 32 characters)"
 
 # ---- SSH_PASSWORD ----------------------------------------------------------
-[ -n "$SSH_PASSWORD" ] || die "SSH_PASSWORD is required (set it as a Railway variable)"
+if [ -z "$SSH_PASSWORD" ]; then
+  # 96 bits of randomness, rendered as 24 hex characters.
+  SSH_PASSWORD="$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+  log "SSH_PASSWORD not set; generated random password: ${SSH_PASSWORD}"
+fi
 # A newline would let a password inject a second chpasswd entry.
 case "$SSH_PASSWORD" in
   *'
