@@ -179,4 +179,18 @@ ssh-keygen -A >/dev/null
 log "sshd listening on 0.0.0.0:${SSH_PORT} (user: ${SSH_USER})"
 log "connect with: ssh -p ${SSH_PUBLIC_PORT} ${SSH_USER}@${SSH_HOST}"
 
+# If the proxy is a hostname, also print a resolved IPv4 for clients that
+# need a numeric address. Resolution is best-effort (DNS may be unavailable).
+case "$SSH_HOST" in
+  '' | *[!0-9.]*)
+    if command -v getent >/dev/null 2>&1; then
+      SSH_IPV4="$(getent ahostsv4 "$SSH_HOST" 2>/dev/null | awk '{print $1; exit}')"
+      if [ -n "$SSH_IPV4" ]; then
+        log "IPv4 endpoint: ${SSH_IPV4}:${SSH_PUBLIC_PORT}"
+        log "connect with IPv4: ssh -p ${SSH_PUBLIC_PORT} ${SSH_USER}@${SSH_IPV4}"
+      fi
+    fi
+    ;;
+esac
+
 exec /usr/sbin/sshd -D -e -p "${SSH_PORT}"
