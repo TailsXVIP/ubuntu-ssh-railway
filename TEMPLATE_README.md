@@ -42,6 +42,8 @@ external service is required.
   address (`SSH IPv4:PORT ...`). The generated domain serves an info page
   (vCPU, RAM, disk, SSH `IPv4:PORT`) that is locked behind `WEB_PASSWORD`:
   open `https://<domain>/?key=<WEB_PASSWORD>`.
+- A persistent volume is mounted at `/data`; the info page shows its real
+  capacity as `VOLUME DISK:`.
 - `SSH_USER` defaults to `root` and can be left empty to use that default.
   `SSH_PORT` defaults to `2222`.
 - The image is built from `Dockerfile` in

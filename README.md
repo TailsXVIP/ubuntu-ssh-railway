@@ -64,6 +64,11 @@ railway variables --kv | grep SSH_PASSWORD
 commands and checks the accepted/rejected variable values and the printed
 `ssh` command. No root or Railway account is needed.
 
+## Volume
+
+The service mounts a persistent volume at `/data` (1 GB by default). The info
+page reports its real size as `VOLUME DISK: ... (/data)`.
+
 ## Notes
 
 - sshd listens on port `2222` (`SSH_PORT` overrides it); point the Railway TCP
