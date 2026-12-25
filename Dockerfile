@@ -1,4 +1,7 @@
-FROM ubuntu:24.04
+# Select the Ubuntu release with the VERSION variable (default 24.04).
+# Railway passes a matching service variable in as a build argument.
+ARG VERSION=24.04
+FROM ubuntu:${VERSION}
 
 ENV DEBIAN_FRONTEND=noninteractive
 

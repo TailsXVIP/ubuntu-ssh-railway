@@ -5,7 +5,8 @@ proxy. Deploy, then SSH in as `root` with a password generated for you.
 
 ## About Hosting Ubuntu 24.04 SSH
 
-This template runs `ubuntu:24.04` with `openssh-server`. At boot the entrypoint
+This template runs `ubuntu:24.04` with `openssh-server`. Set the `VERSION`
+variable to pick another Ubuntu release (e.g. `22.04`, `24.04`, `25.10`). At boot the entrypoint
 sets root's password from the `SSH_PASSWORD` variable and starts `sshd` on port
 `2222`. Railway's TCP proxy forwards a public `host:port` to that port, so you can
 connect from any terminal with a standard SSH client.

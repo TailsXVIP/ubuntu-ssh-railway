@@ -256,6 +256,14 @@ denied = b"denied: add ?key=<WEB_PASSWORD> to the URL\n"
 
 def system_info():
     lines = []
+    try:
+        with open("/etc/os-release") as f:
+            for line in f:
+                if line.startswith("PRETTY_NAME="):
+                    lines.append("OS: " + line.split("=", 1)[1].strip().strip('"'))
+                    break
+    except OSError:
+        pass
     vcpu = os.cpu_count() or 0
     lines.append("vCPU: %s" % vcpu)
     model = ""
@@ -283,6 +291,14 @@ def system_info():
         lines.append("RAM: %.1f GiB total / %.1f GiB available" % (mem_t / 2**30, (mem_a or 0) / 2**30))
     du = shutil.disk_usage("/")
     lines.append("DISK: %.1f GiB total / %.1f GiB free" % (du.total / 2**30, du.free / 2**30))
+    # Railway volume, when one is attached.
+    vol = os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "")
+    if vol and os.path.isdir(vol):
+        try:
+            vu = shutil.disk_usage(vol)
+            lines.append("VOLUME DISK: %.1f GiB total / %.1f GiB free (%s)" % (vu.total / 2**30, vu.free / 2**30, vol))
+        except OSError:
+            pass
     l1, l2, l3 = os.getloadavg()
     lines.append("LOAD: %.2f %.2f %.2f" % (l1, l2, l3))
     try:

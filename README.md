@@ -34,6 +34,7 @@ ssh -p <TCP_PROXY_PORT> root@<TCP_PROXY_HOST>
 | `SSH_PASSWORD` | no       | random  | Password for the SSH user. If unset, a random 24-char password is generated and logged |
 | `SSH_USER`     | no       | `root`  | Login user (letters, digits, `. _ -`, max 32). Created if it does not exist |
 | `SSH_PORT`     | no       | `2222`  | Port sshd listens on — point the TCP proxy here  |
+| `VERSION`      | no       | `24.04` | Ubuntu base image version — e.g. `22.04`, `24.04`, `25.10` (any ubuntu: tag on Docker Hub) |
 | `WEB_PASSWORD` | no       | –       | Password required to open the browser info page (`?key=...`). Empty = info page disabled |
 | `SSH_ADDRESS`  | no       | –       | Optional manual override `HOST:PORT` (hostname or IPv4). Usually left unset — auto-detected |
 
