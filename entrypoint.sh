@@ -373,6 +373,12 @@ def dashboard():
     if cmd:
         parts.append('<div class="label">Connect</div><div class="code"><code id="cmd" class="mono">' + html.escape(cmd) + '</code>'
                      '<button onclick="navigator.clipboard.writeText(document.getElementById(\'cmd\').innerText)">Copy</button></div>')
+    if ipport:
+        _h, _p = ipport.rsplit(":", 1)
+        link = "ssh://" + (user or "root") + "@" + _h + ":" + _p
+        parts.append('<div class="label">Open in app</div>'
+                     '<a class="btn" style="display:block;text-align:center;text-decoration:none" href="'
+                     + html.escape(link) + '">Open in Termius</a>')
     parts.append('<div class="label">System</div><div class="grid">')
     for k, v in kv():
         parts.append('<div class="stat"><div class="k">' + html.escape(k) + '</div><div class="v">' + html.escape(v) + '</div></div>')
