@@ -7,10 +7,12 @@ proxy. Deploy, then SSH in as `root` with a password generated for you.
 
 Pick the OS image at deploy time:
 
-- `OS=ubuntu` (default) or `OS=debian`
+- `OS`: `ubuntu` (default), `debian`, `rockylinux` or `oraclelinux`
 - `VERSION` — the release tag for that image:
   - Ubuntu: `20.04`, `22.04`, `24.04`, `25.10` (any `ubuntu:` tag on Docker Hub)
   - Debian: `11`, `12`, `13` (any `debian:` tag)
+  - Rocky Linux: `8`, `9` (any `rockylinux:` tag)
+  - Oracle Linux: `8`, `9` (any `oraclelinux:` tag)
 
 The chosen image is built and installed automatically; no manual steps. At boot the entrypoint
 sets root's password from the `SSH_PASSWORD` variable and starts `sshd` on port
