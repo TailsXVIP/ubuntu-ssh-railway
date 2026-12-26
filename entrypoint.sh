@@ -239,7 +239,7 @@ if [ -n "$INFO_PORT" ] && [ "$INFO_PORT" != "$SSH_PORT" ] \
   && [ -n "$WEB_PASSWORD" ] \
   && command -v python3 >/dev/null 2>&1; then
   cat > /tmp/ssh-info.py <<'PY'
-import os, html, json, hashlib
+import os, html, json, hashlib, time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, urlparse
 from http.cookies import SimpleCookie
@@ -308,6 +308,59 @@ def uptime_str():
     return ""
 
 
+_cpu_state = {"total": None, "idle": None}
+def cpu_pct():
+    try:
+        with open("/proc/stat") as f:
+            parts = f.readline().split()
+        vals = [int(x) for x in parts[1:]]
+        if not vals:
+            return 0.0
+        idle = vals[3] + (vals[4] if len(vals) > 4 else 0)
+        total = sum(vals)
+        prev = _cpu_state["total"]
+        if prev is None:
+            _cpu_state["total"] = total
+            _cpu_state["idle"] = idle
+            return 0.0
+        dt = total - prev
+        didle = idle - _cpu_state["idle"]
+        _cpu_state["total"] = total
+        _cpu_state["idle"] = idle
+        if dt > 0:
+            return round(max(0.0, min(100.0, 100.0 * (dt - didle) / dt)), 1)
+    except (OSError, ValueError, IndexError):
+        pass
+    return 0.0
+
+
+_net_state = {"rx": None, "tx": None, "t": None}
+def net_stats():
+    rx = tx = 0
+    try:
+        with open("/proc/net/dev") as f:
+            lines = f.readlines()[2:]
+        for line in lines:
+            name, _, rest = line.partition(":")
+            if name.strip() == "lo":
+                continue
+            fields = rest.split()
+            if len(fields) > 8:
+                rx += int(fields[0])
+                tx += int(fields[8])
+    except (OSError, ValueError, IndexError):
+        return {}
+    now = time.time()
+    out = {"net_rx": fmt(rx), "net_tx": fmt(tx)}
+    if _net_state["t"] is not None:
+        dt = now - _net_state["t"]
+        if dt > 0:
+            out["net_rx_rate"] = fmt_rate(max(0, (rx - _net_state["rx"]) / dt))
+            out["net_tx_rate"] = fmt_rate(max(0, (tx - _net_state["tx"]) / dt))
+    _net_state.update(rx=rx, tx=tx, t=now)
+    return out
+
+
 def stats():
     d = {}
     d["os"] = OS_NAME
@@ -351,6 +404,9 @@ def stats():
     up = uptime_str()
     if up:
         d["uptime"] = up
+    d["cpu_usage"] = cpu_pct()
+    d["cpu_usage_pct"] = d["cpu_usage"]
+    d.update(net_stats())
     d["ipport"] = ipport
     return d
 
@@ -359,6 +415,16 @@ def fmt(n):
     if n >= GIB:
         return "%.1f GiB" % (n / GIB)
     return "%.0f MiB" % (n / 2 ** 20)
+
+
+def fmt_rate(n):
+    if n >= GIB:
+        return "%.1f GiB/s" % (n / GIB)
+    if n >= 2 ** 20:
+        return "%.1f MiB/s" % (n / 2 ** 20)
+    if n >= 2 ** 10:
+        return "%.1f KiB/s" % (n / 2 ** 10)
+    return "%.0f B/s" % n
 
 
 def ssh_cmd():
@@ -484,10 +550,12 @@ def dashboard():
     parts.append(card("vcpu", "vCPU"))
     if "cpu" in s:
         parts.append(card("cpu", "CPU"))
-    parts.append(bar_card("ram", "RAM"))
-    parts.append(bar_card("disk", "DISK"))
+    parts.append(bar_card("cpu_usage", "CPU USAGE", s))
+    parts.append(bar_card("ram", "RAM", s))
+    parts.append(bar_card("disk", "DISK", s))
     if "volume" in s:
-        parts.append(bar_card("volume", "VOLUME DISK"))
+        parts.append(bar_card("volume", "VOLUME DISK", s))
+    parts.append(net_card(s))
     parts.append(card("load", "LOAD"))
     if "uptime" in s:
         parts.append(card("uptime", "UPTIME"))
@@ -502,9 +570,20 @@ refresh();setInterval(refresh,3000);
     return page(''.join(parts), js)
 
 
-def bar_card(key, label):
-    s_now = stats().get(key, "")
-    pct = stats().get(key + "_pct", 0)
+def net_card(s):
+    def g(k):
+        return html.escape(str(s.get(k, "-")))
+    return ('<div class="stat"><div class="k">NETWORK</div>'
+            '<div class="v"><span data-stat="net_rx_rate">' + g("net_rx_rate") + '</span> ↓ · '
+            '<span data-stat="net_tx_rate">' + g("net_tx_rate") + '</span> ↑</div>'
+            '<div class="pct">RX <span data-stat="net_rx">' + g("net_rx") + '</span>'
+            ' · TX <span data-stat="net_tx">' + g("net_tx") + '</span></div></div>')
+
+
+def bar_card(key, label, s=None):
+    s = s or stats()
+    s_now = s.get(key, "")
+    pct = s.get(key + "_pct", 0)
     return ('<div class="stat"><div class="k">' + label + '</div><div class="v" data-stat="' + key + '">'
             + html.escape(str(s_now)) + '</div>'
             '<div class="bar"><i data-bar="' + key + '_pct" style="width:' + str(pct) + '%"></i></div>'
