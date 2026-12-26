@@ -482,7 +482,14 @@ button,.btn{cursor:pointer;border:1px solid var(--border);background:var(--card2
 button:hover{border-color:var(--accent)}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
 .stat{background:var(--card2);border:1px solid var(--border);border-radius:14px;padding:14px}
-.stat .k{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+ .stat .k{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:7px}
+.ic{width:17px;height:17px;flex:none;color:var(--accent)}
+.ic.spin{animation:icspin 4s linear infinite}
+.ic.pulse{animation:icpulse 1.8s ease-in-out infinite}
+.ic.move{animation:icmove 2s ease-in-out infinite}
+@keyframes icspin{to{transform:rotate(360deg)}}
+@keyframes icpulse{0%,100%{opacity:.45;transform:scale(.9)}50%{opacity:1;transform:scale(1.1)}}
+@keyframes icmove{0%,100%{transform:translateX(-2px)}50%{transform:translateX(2px)}}
 .stat .v{font-size:14.5px;font-weight:600;margin-top:5px;overflow-wrap:anywhere}
 .bar{height:7px;border-radius:999px;background:var(--border);margin-top:10px;overflow:hidden}
 .bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--bar1),var(--bar2));width:0;transition:width .6s}
@@ -543,7 +550,7 @@ def dashboard():
 
     def card(key, label):
         v = s.get(key, "")
-        return ('<div class="stat"><div class="k">' + label + '</div><div class="v" data-stat="' + key + '">'
+        return ('<div class="stat"><div class="k">' + ic(key) + label + '</div><div class="v" data-stat="' + key + '">'
                 + html.escape(str(v)) + '</div></div>')
 
     parts.append(card("os", "OS"))
@@ -570,10 +577,30 @@ refresh();setInterval(refresh,3000);
     return page(''.join(parts), js)
 
 
+def ic(k):
+    s = '<svg class="ic %s" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+    icons = {
+      "cpu_usage": ("spin", '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>'),
+      "ram": ("pulse", '<rect x="2" y="7" width="20" height="10" rx="2"/><path d="M6 10v4M10 10v4M14 10v4M18 10v4"/>'),
+      "disk": ("spin", '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 3v3M21 12h-3M12 21v-3M3 12h3"/>'),
+      "volume": ("spin", '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>'),
+      "net": ("move", '<path d="M4 12h16M16 8l4 4-4 4M8 16l-4-4 4-4"/>'),
+      "load": ("pulse", '<path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/><circle cx="12" cy="18" r="1"/>'),
+      "uptime": ("spin", '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+      "os": ("pulse", '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12h8M12 8v8"/>'),
+      "vcpu": ("pulse", '<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9z"/>'),
+    }
+    v = icons.get(k)
+    if not v:
+        return ""
+    cls, body = v
+    return s % (cls, body)
+
+
 def net_card(s):
     def g(k):
         return html.escape(str(s.get(k, "-")))
-    return ('<div class="stat"><div class="k">NETWORK</div>'
+    return ('<div class="stat"><div class="k">' + ic("net") + 'NETWORK</div>'
             '<div class="v"><span data-stat="net_rx_rate">' + g("net_rx_rate") + '</span> ↓ · '
             '<span data-stat="net_tx_rate">' + g("net_tx_rate") + '</span> ↑</div>'
             '<div class="pct">RX <span data-stat="net_rx">' + g("net_rx") + '</span>'
@@ -584,7 +611,7 @@ def bar_card(key, label, s=None):
     s = s or stats()
     s_now = s.get(key, "")
     pct = s.get(key + "_pct", 0)
-    return ('<div class="stat"><div class="k">' + label + '</div><div class="v" data-stat="' + key + '">'
+    return ('<div class="stat"><div class="k">' + ic(key) + label + '</div><div class="v" data-stat="' + key + '">'
             + html.escape(str(s_now)) + '</div>'
             '<div class="bar"><i data-bar="' + key + '_pct" style="width:' + str(pct) + '%"></i></div>'
             '<div class="pct" data-stat="' + key + '_pct">' + str(pct) + '% used</div></div>')
