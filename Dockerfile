@@ -13,10 +13,12 @@ RUN set -eux; \
       apt-get install -y --no-install-recommends openssh-server passwd ca-certificates curl python3; \
       rm -rf /var/lib/apt/lists/*; \
     elif command -v dnf >/dev/null 2>&1; then \
-      dnf -y install openssh-server passwd ca-certificates curl python3; \
+      dnf -y install openssh-server passwd ca-certificates python3; \
+      command -v curl >/dev/null 2>&1 || dnf -y install curl; \
       dnf clean all; \
     elif command -v yum >/dev/null 2>&1; then \
-      yum -y install openssh-server passwd ca-certificates curl python3; \
+      yum -y install openssh-server passwd ca-certificates python3; \
+      command -v curl >/dev/null 2>&1 || yum -y install curl; \
       yum clean all; \
     else \
       echo "Unsupported base image: no apt-get, dnf or yum"; exit 1; \
