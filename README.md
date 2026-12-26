@@ -36,7 +36,7 @@ ssh -p <TCP_PROXY_PORT> root@<TCP_PROXY_HOST>
 | `SSH_PORT`     | no       | `2222`  | Port sshd listens on — point the TCP proxy here  |
 | `OS`           | no       | `ubuntu` | Base image: `ubuntu`, `debian`, `rockylinux` or `oraclelinux` |
 | `VERSION`      | no       | `24.04` | Release tag for `OS` — Ubuntu: `20.04`, `22.04`, `24.04`, `25.10`; Debian: `12`, `13`; Rocky: `8`, `9`; Oracle: `8`, `9` |
-| `WEB_PASSWORD` | no       | –       | Password required to open the browser info page (`?key=...`). Empty = info page disabled |
+| `WEB_PASSWORD` | no       | –       | Password required to unlock the browser info page (enter it in the page form). Empty = info page disabled |
 | `SSH_ADDRESS`  | no       | –       | Optional manual override `HOST:PORT` (hostname or IPv4). Usually left unset — auto-detected |
 
 Every variable is validated at boot. `SSH_ADDRESS` (if you set it) accepts a

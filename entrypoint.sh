@@ -239,9 +239,9 @@ if [ -n "$INFO_PORT" ] && [ "$INFO_PORT" != "$SSH_PORT" ] \
   && [ -n "$WEB_PASSWORD" ] \
   && command -v python3 >/dev/null 2>&1; then
   cat > /tmp/ssh-info.py <<'PY'
-import os
+import os, html
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import parse_qs
 import shutil
 from datetime import timedelta
 
@@ -249,9 +249,6 @@ secret = os.environ.get("SSH_INFO_PASSWORD", "")
 user = os.environ.get("SSH_INFO_USER", "")
 hostport = os.environ.get("SSH_INFO_HOSTPORT", "")
 ipport = os.environ.get("SSH_INFO_IPPORT", "")
-
-locked = b"locked: set the WEB_PASSWORD variable to enable this page\n"
-denied = b"denied: add ?key=<WEB_PASSWORD> to the URL\n"
 
 
 def system_info():
@@ -291,7 +288,6 @@ def system_info():
         lines.append("RAM: %.1f GiB total / %.1f GiB available" % (mem_t / 2**30, (mem_a or 0) / 2**30))
     du = shutil.disk_usage("/")
     lines.append("DISK: %.1f GiB total / %.1f GiB free" % (du.total / 2**30, du.free / 2**30))
-    # Railway volume, when one is attached.
     vol = os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "")
     if vol and os.path.isdir(vol):
         try:
@@ -317,30 +313,53 @@ def render():
         lines += ["SSH IPv4:PORT " + ipport,
                   "connect: ssh -p " + p[1] + " " + user + "@" + p[0]]
     lines += ["", "system"] + system_info()
-    return ("\n".join(lines) + "\n").encode()
+    return "\n".join(lines) + "\n"
+
+
+STYLE = "font-family:system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 16px"
+
+
+def page(body):
+    return ("<!doctype html><html><head><meta charset='utf-8'><title>SSH access</title></head>"
+            "<body style='" + STYLE + "'>" + body + "</body></html>")
+
+
+def login_form(error=""):
+    msg = "" if not error else "<p style='color:#c00'>" + error + "</p>"
+    return page("<h3>SSH access - enter WEB_PASSWORD</h3>" + msg +
+                "<form method='post'><input type='password' name='password' "
+                "placeholder='WEB_PASSWORD' autofocus style='font-size:16px;padding:8px'> "
+                "<button type='submit' style='font-size:16px;padding:8px'>Open</button></form>")
 
 
 class Handler(BaseHTTPRequestHandler):
-    def do_GET(self):
-        if not secret:
-            self._send(403, locked)
-            return
-        got = parse_qs(urlparse(self.path).query).get("key", [""])[0]
-        if got != secret:
-            self._send(401, denied)
-            return
-        self._send(200, render())
-
     def _send(self, code, body):
         self.send_response(code)
-        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Type", "text/html; charset=utf-8")
         self.end_headers()
-        self.wfile.write(body)
+        self.wfile.write(body.encode())
+
+    def do_GET(self):
+        self._send(200, login_form())
+
+    def do_POST(self):
+        try:
+            length = int(self.headers.get("Content-Length", 0) or 0)
+        except ValueError:
+            length = 0
+        raw = self.rfile.read(length).decode("utf-8", "replace")
+        pw = parse_qs(raw).get("password", [""])[0]
+        if secret and pw == secret:
+            self._send(200, page("<pre style='white-space:pre-wrap'>" + html.escape(render()) + "</pre>"))
+        else:
+            self._send(401, login_form("Wrong password"))
 
     def log_message(self, *a):
         pass
 
+
 HTTPServer(("0.0.0.0", int(os.environ["SSH_INFO_PORT"])), Handler).serve_forever()
+
 PY
   SSH_INFO_USER="$SSH_USER" \
   SSH_INFO_HOSTPORT="${SSH_HOST}:${SSH_PUBLIC_PORT}" \
@@ -348,7 +367,7 @@ PY
   SSH_INFO_PASSWORD="$WEB_PASSWORD" \
   SSH_INFO_PORT="$INFO_PORT" \
   python3 /tmp/ssh-info.py >/dev/null 2>&1 &
-  log "info page served on port ${INFO_PORT} - open it with ?key=<WEB_PASSWORD>"
+  log "info page served on port ${INFO_PORT} - open the domain and enter WEB_PASSWORD"
 fi
 
 exec /usr/sbin/sshd -D -e -p "${SSH_PORT}"
