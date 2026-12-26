@@ -1,7 +1,8 @@
-# Select the Ubuntu release with the VERSION variable (default 24.04).
-# Railway passes a matching service variable in as a build argument.
+# Pick the base image with OS (ubuntu or debian) and VERSION (release tag).
+# Railway passes matching service variables in as build arguments.
+ARG OS=ubuntu
 ARG VERSION=24.04
-FROM ubuntu:${VERSION}
+FROM ${OS}:${VERSION}
 
 ENV DEBIAN_FRONTEND=noninteractive
 

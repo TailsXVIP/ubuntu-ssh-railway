@@ -5,8 +5,14 @@ proxy. Deploy, then SSH in as `root` with a password generated for you.
 
 ## About Hosting Ubuntu 24.04 SSH
 
-This template runs `ubuntu:24.04` with `openssh-server`. Set the `VERSION`
-variable to pick another Ubuntu release (e.g. `22.04`, `24.04`, `25.10`). At boot the entrypoint
+Pick the OS image at deploy time:
+
+- `OS=ubuntu` (default) or `OS=debian`
+- `VERSION` — the release tag for that image:
+  - Ubuntu: `20.04`, `22.04`, `24.04`, `25.10` (any `ubuntu:` tag on Docker Hub)
+  - Debian: `11`, `12`, `13` (any `debian:` tag)
+
+The chosen image is built and installed automatically; no manual steps. At boot the entrypoint
 sets root's password from the `SSH_PASSWORD` variable and starts `sshd` on port
 `2222`. Railway's TCP proxy forwards a public `host:port` to that port, so you can
 connect from any terminal with a standard SSH client.
