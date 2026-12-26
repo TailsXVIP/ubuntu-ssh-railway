@@ -251,80 +251,114 @@ user = os.environ.get("SSH_INFO_USER", "")
 hostport = os.environ.get("SSH_INFO_HOSTPORT", "")
 ipport = os.environ.get("SSH_INFO_IPPORT", "")
 
-LOGOS = {
-    "ubuntu": ("ubuntu", "E95420"),
-    "debian": ("debian", "A81D33"),
-    "rockylinux": ("rockylinux", "10B981"),
-    "oraclelinux": ("oracle", "F80000"),
-    "almalinux": ("almalinux", "2563EB"),
-    "fedora": ("fedora", "51A2DA"),
-    "centos": ("centos", "7C3AED"),
-}
+GIB = 1024 ** 3
 
 
-def os_info():
-    name = "Unknown OS"
-    ident = ""
+def _os_name():
     try:
         with open("/etc/os-release") as f:
             for line in f:
                 if line.startswith("PRETTY_NAME="):
-                    name = line.split("=", 1)[1].strip().strip('"')
-                elif line.startswith("ID="):
-                    ident = line.split("=", 1)[1].strip().strip('"').lower()
+                    return line.split("=", 1)[1].strip().strip('"')
     except OSError:
         pass
-    return name, ident
+    return "Linux"
 
 
-def stats():
-    osname, ident = os_info()
-    s = {"os": osname}
-    s["vcpu"] = str(os.cpu_count() or 0)
+def _os_slug():
+    try:
+        with open("/etc/os-release") as f:
+            for line in f:
+                if line.startswith("ID="):
+                    return line.split("=", 1)[1].strip().strip('"').lower()
+    except OSError:
+        pass
+    return "linux"
+
+
+OS_NAME = _os_name()
+OS_ID = _os_slug()
+LOGOS = {
+    "ubuntu": "ubuntu",
+    "debian": "debian",
+    "rockylinux": "rockylinux",
+    "oraclelinux": "oracle",
+}
+LOGO_SLUG = LOGOS.get(OS_ID, "linux")
+
+
+def cpu_model():
     try:
         with open("/proc/cpuinfo") as f:
             for line in f:
                 if line.startswith("model name"):
-                    s["cpu"] = line.split(":", 1)[1].strip()
-                    break
+                    return line.split(":", 1)[1].strip()
     except OSError:
         pass
-    mt = ma = None
+    return ""
+
+
+def uptime_str():
     try:
+        with open("/proc/uptime") as f:
+            sec = float(f.read().split()[0])
+        return str(timedelta(seconds=sec)).split(".")[0]
+    except OSError:
+        pass
+    return ""
+
+
+def stats():
+    d = {}
+    d["os"] = OS_NAME
+    d["vcpu"] = str(os.cpu_count() or 0)
+    cm = cpu_model()
+    if cm:
+        d["cpu"] = cm
+    try:
+        mt = ma = None
         with open("/proc/meminfo") as f:
             for line in f:
                 if line.startswith("MemTotal"):
                     mt = int(line.split()[1]) * 1024
                 elif line.startswith("MemAvailable"):
                     ma = int(line.split()[1]) * 1024
+        if mt:
+            used = mt - (ma or 0)
+            d["ram"] = "%s / %s used" % (fmt(used), fmt(mt))
+            d["ram_pct"] = round(100.0 * used / mt, 1)
     except OSError:
         pass
-    if mt:
-        s["ram"] = "%.1f GiB / %.1f GiB free" % (mt / 2**30, (ma or 0) / 2**30)
     try:
         du = shutil.disk_usage("/")
-        s["disk"] = "%.1f GiB / %.1f GiB free" % (du.total / 2**30, du.free / 2**30)
+        d["disk"] = "%s / %s used" % (fmt(du.used), fmt(du.total))
+        d["disk_pct"] = round(100.0 * du.used / du.total, 1) if du.total else 0
     except OSError:
         pass
     vol = os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "")
     if vol and os.path.isdir(vol):
         try:
             vu = shutil.disk_usage(vol)
-            s["volume"] = "%.1f GiB / %.1f GiB free (%s)" % (vu.total / 2**30, vu.free / 2**30, vol)
+            d["volume"] = "%s / %s used  (%s)" % (fmt(vu.used), fmt(vu.total), vol)
+            d["volume_pct"] = round(100.0 * vu.used / vu.total, 1) if vu.total else 0
         except OSError:
             pass
     try:
         l1, l2, l3 = os.getloadavg()
-        s["load"] = "%.2f %.2f %.2f" % (l1, l2, l3)
+        d["load"] = "%.2f  %.2f  %.2f" % (l1, l2, l3)
     except OSError:
         pass
-    try:
-        with open("/proc/uptime") as f:
-            sec = float(f.read().split()[0])
-        s["uptime"] = str(timedelta(seconds=sec)).split(".")[0]
-    except OSError:
-        pass
-    return s
+    up = uptime_str()
+    if up:
+        d["uptime"] = up
+    d["ipport"] = ipport
+    return d
+
+
+def fmt(n):
+    if n >= GIB:
+        return "%.1f GiB" % (n / GIB)
+    return "%.0f MiB" % (n / 2 ** 20)
 
 
 def ssh_cmd():
@@ -334,150 +368,194 @@ def ssh_cmd():
     return ""
 
 
-def token():
-    return hashlib.sha256(("ssh-info:" + secret).encode()).hexdigest()
+def ssh_link():
+    if ipport:
+        h, p = ipport.rsplit(":", 1)
+        return "ssh://%s@%s:%s" % (user or "root", h, p)
+    return ""
 
 
-def page(body):
+def page(body, extra_js=""):
     return """<!doctype html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SSH Access</title>
 <style>
-:root{--bg:#0b1220;--card:#0f172a;--text:#e2e8f0;--muted:#94a3b8;--border:rgba(148,163,184,.22);--field:#0b1220;--hl:rgba(56,189,248,.12);--hlb:rgba(56,189,248,.45)}
-html[data-theme=light]{--bg:#f1f5f9;--card:#ffffff;--text:#0f172a;--muted:#64748b;--border:#e2e8f0;--field:#f8fafc;--hl:rgba(2,132,199,.08);--hlb:rgba(2,132,199,.35)}
+:root{color-scheme:dark;--bg:#070d19;--bg2:#0d1830;--card:#0f1a2e;--card2:#13223c;--text:#e6edf7;
+ --muted:#8ea0b8;--border:#22304a;--accent:#38bdf8;--accent2:#22d3ee;--btn:#2563eb;--bar1:#38bdf8;--bar2:#22d3ee}
+[data-theme="light"]{color-scheme:light;--bg:#f1f5fb;--bg2:#e7eefb;--card:#ffffff;--card2:#f4f8ff;--text:#0f172a;
+ --muted:#5f7189;--border:#dbe4f0;--accent:#0284c7;--accent2:#0891b2;--btn:#2563eb;--bar1:#0ea5e9;--bar2:#06b6d4}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;
-font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-background:var(--bg);color:var(--text);transition:background .25s,color .25s}
-.card{width:100%;max-width:780px;background:var(--card);border:1px solid var(--border);border-radius:18px;
-padding:26px;box-shadow:0 24px 60px rgba(0,0,0,.35)}
-.head{display:flex;align-items:center;gap:14px;justify-content:space-between;flex-wrap:wrap}
+body{margin:0;min-height:100vh;padding:28px 16px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+ color:var(--text);background:radial-gradient(1100px 500px at 50% -12%,var(--bg2),transparent),var(--bg)}
+.wrap{max-width:820px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:22px;
+ box-shadow:0 18px 44px rgba(2,8,23,.35)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:12px}
-.logo{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none}
-.logo img{width:28px;height:28px;object-fit:contain}
+.logo{width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;
+ background:linear-gradient(135deg,var(--accent),var(--accent2));flex:none}
+.logo img{width:24px;height:24px;display:block}
 h1{margin:0;font-size:19px}
-.sub{color:var(--muted);font-size:13px;margin-top:2px}
-.actions{display:flex;gap:8px;align-items:center}
-button,a.btn{cursor:pointer;border:1px solid var(--border);background:transparent;color:var(--text);
-border-radius:9px;padding:8px 12px;font-size:13px;text-decoration:none;display:inline-block}
-button:hover,a.btn:hover{background:var(--hl)}
-.btn.primary{background:#2563eb;border-color:#2563eb;color:#fff;width:100%;text-align:center;padding:11px;font-size:15px;border-radius:10px}
-.btn.primary:hover{background:#1d4ed8}
-.label{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:20px 0 8px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:12px}
-.stat{background:var(--field);border:1px solid var(--border);border-radius:12px;padding:12px 14px}
-.stat .k{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
-.stat .v{font-size:15px;font-weight:600;margin-top:4px;word-break:break-word}
-.stat.hl{background:var(--hl);border-color:var(--hlb)}
+.sub{margin:2px 0 0;color:var(--muted);font-size:12.5px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.chip{cursor:pointer;border:1px solid var(--border);background:var(--card2);color:var(--text);
+ border-radius:999px;padding:8px 14px;font-size:13px;text-decoration:none}
+.chip:hover{border-color:var(--accent)}
+.label{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:20px 0 8px}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-.code{display:flex;gap:8px;align-items:center;background:var(--field);border:1px solid var(--border);
-border-radius:10px;padding:10px 12px;margin-top:8px}
+.big{font-size:clamp(20px,4.5vw,30px);font-weight:700;letter-spacing:.02em}
+.hl{background:linear-gradient(120deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.code{flex:1;min-width:240px;display:flex;gap:8px;align-items:center;background:var(--card2);
+ border:1px solid var(--border);border-radius:12px;padding:10px 12px}
 .code code{flex:1;font-size:13px;overflow-wrap:anywhere}
-input[type=password]{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--border);
-background:var(--field);color:var(--text);font-size:15px;margin:14px 0 12px}
-.err{color:#f87171;font-size:13px;margin:8px 0}
-.dot{width:8px;height:8px;border-radius:50%;background:#22c55e;display:inline-block;margin-right:6px}
-</style></head><body><div class="card">""" + body + """</div></body></html>"""
+button,.btn{cursor:pointer;border:1px solid var(--border);background:var(--card2);color:var(--text);
+ border-radius:10px;padding:9px 14px;font-size:13.5px;text-decoration:none;text-align:center}
+.btn{background:var(--btn);border-color:var(--btn);color:#fff;font-weight:600}
+button:hover{border-color:var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.stat{background:var(--card2);border:1px solid var(--border);border-radius:14px;padding:14px}
+.stat .k{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.stat .v{font-size:14.5px;font-weight:600;margin-top:5px;overflow-wrap:anywhere}
+.bar{height:7px;border-radius:999px;background:var(--border);margin-top:10px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--bar1),var(--bar2));width:0;transition:width .6s}
+.pct{font-size:11px;color:var(--muted);margin-top:5px}
+.meta{color:var(--muted);font-size:12px;margin-top:12px}
+footer{color:var(--muted);font-size:12px;text-align:center;margin-top:16px}
+input[type=password]{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--border);
+ background:var(--card2);color:var(--text);font-size:15px;margin:6px 0 12px;outline:none}
+input[type=password]:focus{border-color:var(--accent)}
+.btn.w{width:100%;padding:12px;font-size:15px}
+.err{color:#ef4444;font-size:13.5px;margin:2px 0 10px}
+.center{display:flex;flex-direction:column;align-items:center;text-align:center;padding:34px 26px}
+.center img{width:46px;height:46px;margin-bottom:12px}
+""" + """
+</style></head><body><div class="wrap">""" + body + """<footer>Live · refreshes every 3s</footer></div>
+<script>
+function toggleTheme(){var t=document.documentElement.dataset.theme==='dark'?'light':'dark';
+ document.documentElement.dataset.theme=t;localStorage.setItem('theme',t)}
+(function(){var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t})();
+""" + extra_js + """
+</script></body></html>"""
 
 
 def login(error=""):
     e = '<p class="err">' + error + '</p>' if error else ''
-    return page('<div class="head"><div class="brand"><div class="logo" style="background:#2563eb">'
-                '<img src="https://cdn.simpleicons.org/openssh/ffffff" alt=""></div>'
-                '<div><h1>SSH Access</h1><div class="sub">Enter WEB_PASSWORD to continue</div></div></div>'
-                '<div class="actions"><button onclick="toggleTheme()">Light / Dark</button></div></div>'
-                + e + '<form method="post" action="/">'
-                '<input type="password" name="password" placeholder="WEB_PASSWORD" autofocus>'
-                '<button class="btn primary" type="submit">Unlock</button></form>'
-                '<script>function toggleTheme(){var d=document.documentElement;var t=d.dataset.theme=="dark"?"light":"dark";d.dataset.theme=t;localStorage.setItem("theme",t)}(function(){var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t})();</script>')
+    body = ('<div class="card center"><div class="logo"><img src="https://cdn.simpleicons.org/openssh/ffffff" alt=""></div>'
+            '<h1>SSH Access</h1><p class="sub">Enter the WEB_PASSWORD to view connection details and live system info.</p>'
+            '<div style="width:100%">' + e +
+            '<form method="post"><input type="password" name="password" placeholder="WEB_PASSWORD" autofocus>'
+            '<button class="btn w" type="submit">Unlock</button></form></div></div>')
+    return page(body)
 
 
 def dashboard():
     s = stats()
-    osname, ident = os_info()
-    slug, color = LOGOS.get(ident, ("linux", "64748B"))
     cmd = ssh_cmd()
+    link = ssh_link()
+    logo = "https://cdn.simpleicons.org/" + LOGO_SLUG + "/ffffff"
     parts = []
-    parts.append('<div class="head"><div class="brand">'
-                 '<div class="logo" style="background:#' + color + '">'
-                 '<img src="https://cdn.simpleicons.org/' + slug + '/ffffff" alt="" onerror="this.style.display=\'none\'">'
-                 '</div><div><h1>SSH Access</h1><div class="sub">' + html.escape(osname) + ' &middot; <span class="dot"></span>live</div></div></div>'
-                 '<div class="actions"><button onclick="toggleTheme()">Light / Dark</button>'
-                 '<a class="btn" href="/logout">Log out</a></div></div>')
-    parts.append('<div class="label">SSH connection</div><div class="grid">')
-    if user:
-        parts.append('<div class="stat"><div class="k">User</div><div class="v mono">' + html.escape(user) + '</div></div>')
-    if hostport:
-        parts.append('<div class="stat"><div class="k">Endpoint</div><div class="v mono">' + html.escape(hostport) + '</div></div>')
-    if ipport:
-        parts.append('<div class="stat hl"><div class="k">SSH IPv4:PORT</div><div class="v mono" data-stat="ipport">' + html.escape(ipport) + '</div></div>')
-    parts.append('</div>')
+    # header
+    parts.append('<div class="card">')
+    parts.append('<div class="top"><div class="brand">'
+                 '<div class="logo"><img src="' + logo + '" alt="" onerror="this.parentElement.style.background=\'#334\'"></div>'
+                 '<div><h1>SSH Access</h1><p class="sub">' + html.escape(hostport) + '</p></div></div>'
+                 '<div class="actions"><button class="chip" onclick="toggleTheme()">Light / Dark</button>'
+                 '<a class="chip" href="/logout">Log out</a></div></div>')
+    # hero
+    parts.append('<div class="label">SSH IPv4:PORT</div>')
+    parts.append('<div class="big mono hl" data-stat="ipport">' + html.escape(ipport) + '</div>')
     if cmd:
-        parts.append('<div class="label">Connect</div><div class="code"><code id="cmd" class="mono">' + html.escape(cmd) + '</code>'
-                     '<button onclick="navigator.clipboard.writeText(document.getElementById(\'cmd\').innerText)">Copy</button></div>')
-    if ipport:
-        h, p = ipport.rsplit(":", 1)
-        link = "ssh://" + (user or "root") + "@" + h + ":" + p
-        parts.append('<div class="label">Open in app</div>'
-                     '<a class="btn primary" href="' + html.escape(link) + '">Open in Termius</a>')
-    parts.append('<div class="label">Live system</div><div class="grid">')
-    for key, label in [("os", "OS"), ("vcpu", "vCPU"), ("cpu", "CPU"), ("ram", "RAM"), ("disk", "DISK"), ("volume", "VOLUME DISK"), ("load", "LOAD"), ("uptime", "UPTIME")]:
-        if key in s:
-            v = html.escape(s[key])
-        else:
-            v = "&mdash;"
-        parts.append('<div class="stat"><div class="k">' + label + '</div><div class="v" data-stat="' + key + '">' + v + '</div></div>')
+        parts.append('<div class="row"><div class="code"><code id="cmd" class="mono">' + html.escape(cmd) + '</code>'
+                     '<button onclick="navigator.clipboard.writeText(document.getElementById(\'cmd\').innerText)">Copy</button></div>'
+                     + ('<a class="btn" href="' + html.escape(link) + '">Open in Termius</a>' if link else '') + '</div>')
+    parts.append('<div class="meta">user: <b>' + html.escape(user) + '</b> · endpoint: <b>' + html.escape(hostport) + '</b></div>')
     parts.append('</div>')
-    parts.append('<script>function toggleTheme(){var d=document.documentElement;var t=d.dataset.theme=="dark"?"light":"dark";d.dataset.theme=t;localStorage.setItem("theme",t)}'
-                 '(function(){var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t})();'
-                 'async function refresh(){try{var r=await fetch("/api/stats");if(!r.ok)return;var d=await r.json();'
-                 'document.querySelectorAll("[data-stat]").forEach(function(e){var k=e.getAttribute("data-stat");if(d[k])e.textContent=d[k];});}catch(e){}}'
-                 'setInterval(refresh,3000);</script>')
-    return page("".join(parts))
+    # stats
+    parts.append('<div class="label">System · live</div><div class="grid">')
+
+    def card(key, label):
+        v = s.get(key, "")
+        return ('<div class="stat"><div class="k">' + label + '</div><div class="v" data-stat="' + key + '">'
+                + html.escape(str(v)) + '</div></div>')
+
+    parts.append(card("os", "OS"))
+    parts.append(card("vcpu", "vCPU"))
+    if "cpu" in s:
+        parts.append(card("cpu", "CPU"))
+    parts.append(bar_card("ram", "RAM"))
+    parts.append(bar_card("disk", "DISK"))
+    if "volume" in s:
+        parts.append(bar_card("volume", "VOLUME DISK"))
+    parts.append(card("load", "LOAD"))
+    if "uptime" in s:
+        parts.append(card("uptime", "UPTIME"))
+    parts.append('</div>')
+    js = """
+async function refresh(){try{var r=await fetch('/api/stats');if(!r.ok)return;var d=await r.json();
+ document.querySelectorAll('[data-stat]').forEach(function(e){var k=e.getAttribute('data-stat');if(k in d)e.textContent=d[k]});
+ document.querySelectorAll('[data-bar]').forEach(function(e){var k=e.getAttribute('data-bar');if(k in d)e.style.width=d[k]+'%'});
+}catch(e){}}
+refresh();setInterval(refresh,3000);
+"""
+    return page(''.join(parts), js)
+
+
+def bar_card(key, label):
+    s_now = stats().get(key, "")
+    pct = stats().get(key + "_pct", 0)
+    return ('<div class="stat"><div class="k">' + label + '</div><div class="v" data-stat="' + key + '">'
+            + html.escape(str(s_now)) + '</div>'
+            '<div class="bar"><i data-bar="' + key + '_pct" style="width:' + str(pct) + '%"></i></div>'
+            '<div class="pct" data-stat="' + key + '_pct">' + str(pct) + '% used</div></div>')
+
+
+def token():
+    return hashlib.sha256(("sshinfo:" + secret).encode()).hexdigest()
 
 
 class Handler(BaseHTTPRequestHandler):
-    def _send(self, code, body, ctype="text/html; charset=utf-8"):
+    def _send(self, code, body, ctype="text/html; charset=utf-8", headers=None):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
+        for k, v in (headers or []):
+            self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body.encode())
 
     def _authed(self):
-        raw = self.headers.get("Cookie", "")
         c = SimpleCookie()
         try:
-            c.load(raw)
+            c.load(self.headers.get("Cookie", ""))
         except Exception:
             return False
         m = c.get("auth")
-        return bool(m and m.value == token())
+        return m is not None and m.value == token()
 
     def do_GET(self):
         path = urlparse(self.path).path
         if path == "/api/stats":
             if not self._authed():
-                self._send(401, '{"error":"unauthorized"}', "application/json")
+                self._send(401, "{}", "application/json")
                 return
-            d = stats()
-            d["ipport"] = ipport
-            self._send(200, json.dumps(d), "application/json")
-            return
-        if path == "/logout":
+            self._send(200, json.dumps(stats()), "application/json")
+        elif path == "/logout":
             self.send_response(302)
             self.send_header("Set-Cookie", "auth=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax")
             self.send_header("Location", "/")
             self.end_headers()
-            return
-        if path == "/" or path == "":
-            self._send(200, dashboard() if self._authed() else login())
-            return
-        self._send(404, "not found", "text/plain; charset=utf-8")
+        elif path == "/":
+            if self._authed():
+                self._send(200, dashboard())
+            else:
+                self._send(200, login())
+        else:
+            self._send(404, "not found", "text/plain")
 
     def do_POST(self):
         if urlparse(self.path).path != "/":
-            self._send(404, "not found", "text/plain; charset=utf-8")
+            self._send(404, "not found", "text/plain")
             return
         try:
             length = int(self.headers.get("Content-Length", 0) or 0)
@@ -486,12 +564,11 @@ class Handler(BaseHTTPRequestHandler):
         raw = self.rfile.read(length).decode("utf-8", "replace")
         pw = parse_qs(raw).get("password", [""])[0]
         if secret and pw == secret:
-            body = dashboard()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Set-Cookie", "auth=" + token() + "; Path=/; HttpOnly; SameSite=Lax")
             self.end_headers()
-            self.wfile.write(body.encode())
+            self.wfile.write(dashboard().encode())
         else:
             self._send(401, login("Wrong password"))
 
