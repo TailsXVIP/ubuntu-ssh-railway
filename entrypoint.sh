@@ -251,85 +251,133 @@ hostport = os.environ.get("SSH_INFO_HOSTPORT", "")
 ipport = os.environ.get("SSH_INFO_IPPORT", "")
 
 
-def system_info():
-    lines = []
+def kv():
+    out = []
     try:
         with open("/etc/os-release") as f:
             for line in f:
                 if line.startswith("PRETTY_NAME="):
-                    lines.append("OS: " + line.split("=", 1)[1].strip().strip('"'))
+                    out.append(("OS", line.split("=", 1)[1].strip().strip('"')))
                     break
     except OSError:
         pass
-    vcpu = os.cpu_count() or 0
-    lines.append("vCPU: %s" % vcpu)
-    model = ""
+    out.append(("vCPU", str(os.cpu_count() or 0)))
     try:
         with open("/proc/cpuinfo") as f:
             for line in f:
                 if line.startswith("model name"):
-                    model = line.split(":", 1)[1].strip()
+                    out.append(("CPU", line.split(":", 1)[1].strip()))
                     break
     except OSError:
         pass
-    if model:
-        lines.append("CPU: %s" % model)
-    mem_t = mem_a = None
+    mt = ma = None
     try:
         with open("/proc/meminfo") as f:
             for line in f:
                 if line.startswith("MemTotal"):
-                    mem_t = int(line.split()[1]) * 1024
+                    mt = int(line.split()[1]) * 1024
                 elif line.startswith("MemAvailable"):
-                    mem_a = int(line.split()[1]) * 1024
+                    ma = int(line.split()[1]) * 1024
     except OSError:
         pass
-    if mem_t:
-        lines.append("RAM: %.1f GiB total / %.1f GiB available" % (mem_t / 2**30, (mem_a or 0) / 2**30))
-    du = shutil.disk_usage("/")
-    lines.append("DISK: %.1f GiB total / %.1f GiB free" % (du.total / 2**30, du.free / 2**30))
+    if mt:
+        out.append(("RAM", "%.1f GiB total / %.1f GiB free" % (mt / 2**30, (ma or 0) / 2**30)))
+    try:
+        du = shutil.disk_usage("/")
+        out.append(("DISK", "%.1f GiB total / %.1f GiB free" % (du.total / 2**30, du.free / 2**30)))
+    except OSError:
+        pass
     vol = os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "")
     if vol and os.path.isdir(vol):
         try:
             vu = shutil.disk_usage(vol)
-            lines.append("VOLUME DISK: %.1f GiB total / %.1f GiB free (%s)" % (vu.total / 2**30, vu.free / 2**30, vol))
+            out.append(("VOLUME DISK", "%.1f GiB total / %.1f GiB free (%s)" % (vu.total / 2**30, vu.free / 2**30, vol)))
         except OSError:
             pass
-    l1, l2, l3 = os.getloadavg()
-    lines.append("LOAD: %.2f %.2f %.2f" % (l1, l2, l3))
     try:
-        with open("/proc/uptime") as f:
-            up = timedelta(seconds=float(f.read().split()[0]))
-        lines.append("UPTIME: %s" % str(up).split(".")[0])
+        l1, l2, l3 = os.getloadavg()
+        out.append(("LOAD", "%.2f %.2f %.2f" % (l1, l2, l3)))
     except OSError:
         pass
-    return lines
+    try:
+        with open("/proc/uptime") as f:
+            sec = float(f.read().split()[0])
+        out.append(("UPTIME", str(timedelta(seconds=sec)).split(".")[0]))
+    except OSError:
+        pass
+    return out
 
 
-def render():
-    lines = ["SSH connection info", "", "user: " + user, "endpoint: " + hostport]
+def ssh_cmd():
     if ipport:
         p = ipport.split(":")
-        lines += ["SSH IPv4:PORT " + ipport,
-                  "connect: ssh -p " + p[1] + " " + user + "@" + p[0]]
-    lines += ["", "system"] + system_info()
-    return "\n".join(lines) + "\n"
-
-
-STYLE = "font-family:system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 16px"
+        return "ssh -p %s %s@%s" % (p[1], user, p[0])
+    return ""
 
 
 def page(body):
-    return ("<!doctype html><html><head><meta charset='utf-8'><title>SSH access</title></head>"
-            "<body style='" + STYLE + "'>" + body + "</body></html>")
+    return """<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SSH Access</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;
+ font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+ background:radial-gradient(1200px 600px at 50% -10%,#1e3a8a55,transparent),#0b1220;color:#e2e8f0}
+.card{width:100%;max-width:760px;background:rgba(15,23,42,.85);border:1px solid rgba(148,163,184,.22);
+ border-radius:18px;padding:28px;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+h1{margin:0 0 2px;font-size:20px}
+.sub{color:#94a3b8;font-size:13px;margin-bottom:22px}
+.label{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#94a3b8;margin:18px 0 8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.stat{background:rgba(148,163,184,.07);border:1px solid rgba(148,163,184,.16);border-radius:12px;padding:12px 14px}
+.stat .k{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#94a3b8}
+.stat .v{font-size:15px;font-weight:600;margin-top:4px;word-break:break-word}
+.hl{border-color:rgba(56,189,248,.45);background:rgba(56,189,248,.12)}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.code{display:flex;gap:8px;align-items:center;background:#0f172a;border:1px solid rgba(148,163,184,.22);
+ border-radius:10px;padding:10px 12px;margin-top:8px}
+.code code{flex:1;font-size:13px;overflow-wrap:anywhere}
+button{cursor:pointer;border:1px solid rgba(148,163,184,.3);background:rgba(148,163,184,.12);color:#e2e8f0;
+ border-radius:8px;padding:8px 12px;font-size:13px}
+button:hover{background:rgba(148,163,184,.22)}
+input[type=password]{width:100%;padding:11px 12px;border-radius:10px;border:1px solid rgba(148,163,184,.3);
+ background:#0f172a;color:#e2e8f0;font-size:15px;margin:14px 0 12px}
+.btn{width:100%;padding:11px;font-size:15px;background:#2563eb;border-color:#2563eb}
+.btn:hover{background:#1d4ed8}
+.err{color:#fca5a5;font-size:13px;margin:8px 0}
+</style></head><body><div class="card">""" + body + """</div></body></html>"""
 
 
-def login_form(error=""):
-    msg = "" if not error else "<p style='color:#c00'>" + error + "</p>"
-    return page("<h3>SSH access - enter WEB_PASSWORD</h3>" + msg +
-                "<form method='post'><input type='password' name='password' "
-                "placeholder='WEB_PASSWORD' autofocus style='font-size:16px;padding:8px'> "
-                "<button type='submit' style='font-size:16px;padding:8px'>Open</button></form>")
+def login(error=""):
+    e = '<p class="err">' + error + '</p>' if error else ''
+    return page('<h1>SSH Access</h1><div class="sub">Enter the WEB_PASSWORD to view connection details and system info.</div>'
+                + e +
+                '<form method="post"><input type="password" name="password" placeholder="WEB_PASSWORD" autofocus>'
+                '<button class="btn" type="submit">Unlock</button></form>')
+
+
+def dashboard():
+    cmd = ssh_cmd()
+    parts = ['<h1>SSH Access</h1><div class="sub">Connection details and system information</div>']
+    parts.append('<div class="label">SSH connection</div><div class="grid">')
+    if user:
+        parts.append('<div class="stat"><div class="k">User</div><div class="v mono">' + html.escape(user) + '</div></div>')
+    if hostport:
+        parts.append('<div class="stat"><div class="k">Endpoint</div><div class="v mono">' + html.escape(hostport) + '</div></div>')
+    if ipport:
+        parts.append('<div class="stat hl"><div class="k">SSH IPv4:PORT</div><div class="v mono">' + html.escape(ipport) + '</div></div>')
+    parts.append('</div>')
+    if cmd:
+        parts.append('<div class="label">Connect</div><div class="code"><code id="cmd" class="mono">' + html.escape(cmd) + '</code>'
+                     '<button onclick="navigator.clipboard.writeText(document.getElementById(\'cmd\').innerText)">Copy</button></div>')
+    parts.append('<div class="label">System</div><div class="grid">')
+    for k, v in kv():
+        parts.append('<div class="stat"><div class="k">' + html.escape(k) + '</div><div class="v">' + html.escape(v) + '</div></div>')
+    parts.append('</div>')
+    return page(''.join(parts))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -340,7 +388,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body.encode())
 
     def do_GET(self):
-        self._send(200, login_form())
+        self._send(200, login())
 
     def do_POST(self):
         try:
@@ -350,16 +398,15 @@ class Handler(BaseHTTPRequestHandler):
         raw = self.rfile.read(length).decode("utf-8", "replace")
         pw = parse_qs(raw).get("password", [""])[0]
         if secret and pw == secret:
-            self._send(200, page("<pre style='white-space:pre-wrap'>" + html.escape(render()) + "</pre>"))
+            self._send(200, dashboard())
         else:
-            self._send(401, login_form("Wrong password"))
+            self._send(401, login("Wrong password"))
 
     def log_message(self, *a):
         pass
 
 
 HTTPServer(("0.0.0.0", int(os.environ["SSH_INFO_PORT"])), Handler).serve_forever()
-
 PY
   SSH_INFO_USER="$SSH_USER" \
   SSH_INFO_HOSTPORT="${SSH_HOST}:${SSH_PUBLIC_PORT}" \
