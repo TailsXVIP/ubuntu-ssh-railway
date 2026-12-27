@@ -30,6 +30,14 @@ esac
 [ "$SSH_PORT" -ge 1 ] && [ "$SSH_PORT" -le 65535 ] \
   || die "SSH_PORT must be between 1 and 65535, got '$SSH_PORT'"
 
+# ---- Warn if this session is on a port we are changing ---------------------
+if [ -n "${SSH_CONNECTION:-}" ]; then
+  cur_port="$(printf '%s' "$SSH_CONNECTION" | awk '{print $4}')"
+  if [ -n "$cur_port" ] && [ "$cur_port" != "$SSH_PORT" ]; then
+    echo "install: warning: this session is on port ${cur_port}; switching sshd to ${SSH_PORT} may disconnect you."
+  fi
+fi
+
 # ---- Pterodactyl Wings/Node detection --------------------------------------
 PTERO_WINGS_PORTS=""
 if command -v wings >/dev/null 2>&1 || [ -f /etc/pterodactyl/config.yml ] || [ -d /etc/pterodactyl ]; then
@@ -85,12 +93,23 @@ PermitRootLogin ${PERMIT_ROOT_LOGIN}
 PubkeyAuthentication yes
 EOF
 
+if [ -f /etc/ssh/sshd_config ] && [ ! -f /etc/ssh/sshd_config.bak ]; then
+  cp -p /etc/ssh/sshd_config /etc/ssh/sshd_config.bak
+fi
 if [ -f /etc/ssh/sshd_config ] \
   && ! grep -q '^Include /etc/ssh/sshd_config.d' /etc/ssh/sshd_config; then
   sed -i '1i Include /etc/ssh/sshd_config.d/*.conf' /etc/ssh/sshd_config
 fi
 
 ssh-keygen -A >/dev/null 2>&1 || true
+
+# Validate the configuration before touching a running sshd.
+SSHD_BIN="$(command -v sshd 2>/dev/null || true)"
+[ -n "$SSHD_BIN" ] || SSHD_BIN=/usr/sbin/sshd
+if [ -x "$SSHD_BIN" ]; then
+  "$SSHD_BIN" -t || die "sshd config test failed; not restarting sshd"
+  echo "install: sshd config test OK"
+fi
 
 # ---- Firewall --------------------------------------------------------------
 if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q 'Status: active'; then

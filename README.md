@@ -78,6 +78,10 @@ installer warns, reads the Wings ports from `/etc/pterodactyl/config.yml`
 (SFTP 2022, API 8080 and any custom ports), and refuses to reuse one of them
 for `SSH_PORT` — ending with a reminder that Wings was left untouched.
 
+The installer backs up `/etc/ssh/sshd_config` to `.bak` once, validates the
+result with `sshd -t` before restarting, and warns if your current SSH session
+is on a port it is about to change.
+
 ## Testing
 
 `sh tests/validate.sh` runs the entrypoint offline against stubbed system
