@@ -87,6 +87,17 @@ LXC, Railway) and starts `sshd` directly instead of calling `systemctl`, so it
 works there too. If the chosen `SSH_PORT` is already in use it stops with a
 clear error.
 
+## Pterodactyl (KVM VPS only)
+
+Pterodactyl Panel needs systemd, so it cannot run inside this Railway
+container. On a real KVM VPS run:
+
+```bash
+sudo bash pterodactyl/install-vps.sh
+```
+
+See `pterodactyl/README.md` for requirements and details.
+
 ## Testing
 
 `sh tests/validate.sh` runs the entrypoint offline against stubbed system
