@@ -296,13 +296,13 @@ def _os_slug():
 
 OS_NAME = _os_name()
 OS_ID = _os_slug()
-LOGOS = {
+# Page colours follow the distro (values are the ID field of /etc/os-release).
+OS_THEME = {
     "ubuntu": "ubuntu",
     "debian": "debian",
-    "rockylinux": "rockylinux",
-    "oraclelinux": "oracle",
-}
-LOGO_SLUG = LOGOS.get(OS_ID, "linux")
+    "rocky": "rocky",
+    "ol": "oracle",
+}.get(OS_ID, "linux")
 
 
 def cpu_model():
@@ -373,13 +373,25 @@ def net_stats():
     if _net_state["t"] is not None:
         dt = now - _net_state["t"]
         if dt > 0:
-            out["net_rx_rate"] = fmt_rate(max(0, (rx - _net_state["rx"]) / dt))
-            out["net_tx_rate"] = fmt_rate(max(0, (tx - _net_state["tx"]) / dt))
+            out["net_rx_bps"] = max(0, (rx - _net_state["rx"]) / dt)
+            out["net_tx_bps"] = max(0, (tx - _net_state["tx"]) / dt)
+            out["net_rx_rate"] = fmt_rate(out["net_rx_bps"])
+            out["net_tx_rate"] = fmt_rate(out["net_tx_bps"])
     _net_state.update(rx=rx, tx=tx, t=now)
     return out
 
 
+_stats_cache = {"t": 0.0, "d": None}
 def stats():
+    # Rates are measured between samples, so viewers polling at the same moment
+    # must share one sample instead of shrinking each other's interval.
+    now = time.monotonic()
+    if _stats_cache["d"] is None or now - _stats_cache["t"] >= 2:
+        _stats_cache.update(t=now, d=read_stats())
+    return _stats_cache["d"]
+
+
+def read_stats():
     d = {}
     d["os"] = OS_NAME
     d["vcpu"] = str(os.cpu_count() or 0)
@@ -459,180 +471,197 @@ def ssh_link():
     return ""
 
 
+CSS = """
+:root{--field:#2c0b22;--field2:#47133a;--accent:#e95420;--on:#1b0614;--onfield:#fff;--soft:#d9c6d2;
+ --bg:#fff;--ink:#1d1a1c;--muted:#655d62;--line:#e4dee2;--track:#ece6ea;
+ --mono:ui-monospace,"Ubuntu Mono","SF Mono",SFMono-Regular,Menlo,Consolas,monospace;color-scheme:light}
+[data-os=debian]{--field:#33071b;--field2:#560c2e;--accent:#d70a53;--on:#fff}
+[data-os=rocky]{--field:#05291f;--field2:#0a4535;--accent:#10b981;--on:#04231a;--soft:#c0d8cf}
+[data-os=oracle]{--field:#30100b;--field2:#531d14;--accent:#c74634;--on:#fff;--soft:#dfcac6}
+[data-os=linux]{--field:#17191d;--field2:#2b2f36;--accent:#f5c211;--on:#17191d;--soft:#cdd0d6}
+[data-theme=dark]{--bg:#121013;--ink:#f3eff1;--muted:#aaa0a6;--line:#322c30;--track:#2d272b;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);overflow-x:hidden;
+ font:16px/1.5 Ubuntu,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+h1,h2,p,dl,dd{margin:0}
+.in{max-width:1160px;margin:0 auto;padding:0 max(5vw,18px);position:relative}
+.field{background:linear-gradient(160deg,var(--field2),var(--field) 65%);color:var(--onfield);position:relative;overflow:hidden}
+.glyph{position:absolute;right:-30px;top:54%;width:min(38vw,520px);transform:translateY(-50%);pointer-events:none}
+.glyph path{fill:none;stroke:var(--accent);stroke-width:20;stroke-linecap:square}
+.glyph .cur{animation:blink 1.2s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:18px;padding-bottom:18px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600}
+.brand svg{width:34px;height:34px;flex:none}
+.nav{display:flex;gap:4px;flex:none}.brand,.nav{white-space:nowrap}
+.nav a,.nav button{display:inline-flex;align-items:center;min-height:44px;padding:0 13px;border:0;border-radius:8px;
+ background:none;color:inherit;font:inherit;font-size:15px;text-decoration:none;cursor:pointer}
+.nav a:hover,.nav button:hover{background:rgba(255,255,255,.13)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.field :focus-visible{outline-color:#fff}
+.hero{padding-top:clamp(26px,5vw,62px);padding-bottom:clamp(34px,6vw,76px)}
+.lead{color:var(--soft)}
+.addr{font:700 clamp(23px,5.4vw,54px)/1.12 var(--mono);letter-spacing:-.025em;margin:6px 0 28px;overflow-wrap:anywhere}
+.term{max-width:760px;border-radius:12px;overflow:hidden;background:#0f0b0e;box-shadow:0 22px 50px rgba(0,0,0,.38)}
+.tbar{display:flex;align-items:center;gap:7px;padding:10px 15px;background:#2b2529;color:#cfc6cb;font-size:14px}
+.tbar i{width:11px;height:11px;border-radius:50%;background:#6d6268}
+.tbar i:first-child{background:var(--accent)}
+.tbar span{margin-left:8px;overflow-wrap:anywhere}
+.tbody{padding:22px 18px;font:clamp(15px,2vw,19px)/1.5 var(--mono);color:#fff;overflow-wrap:anywhere}
+.tbody b{color:#b5a9b0;font-weight:400;user-select:none}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 22px;border-radius:10px;
+ border:2px solid var(--accent);background:var(--accent);color:var(--on);font:inherit;font-weight:600;
+ text-decoration:none;cursor:pointer}
+.btn:hover{filter:brightness(1.1)}
+.btn.alt{background:none;border-color:rgba(255,255,255,.5);color:#fff}
+.btn.alt:hover{background:rgba(255,255,255,.12);filter:none}
+.hint{color:var(--soft);font-size:15px;margin-top:18px;max-width:62ch}
+main.in{padding-top:clamp(28px,4vw,48px);padding-bottom:36px}
+.head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 16px;margin-bottom:22px}
+h2{font-size:26px;line-height:1.2;letter-spacing:-.015em}
+.live{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:15px}
+.live::before{content:"";width:9px;height:9px;border-radius:50%;background:#16a34a}
+.live.off::before{background:#dc2626}
+.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(24px,4vw,52px)}
+.k{color:var(--muted);font-size:15px}
+.num{font-size:clamp(30px,4.6vw,44px);font-weight:700;line-height:1.15;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.pair{display:flex;flex-wrap:wrap;gap:0 26px}
+.pair .num{font-size:clamp(23px,3.3vw,32px);line-height:1.6}
+.pair small{font-size:15px;font-weight:400;letter-spacing:0;color:var(--muted)}
+.key{display:inline-block;width:18px;height:0;border-top:3px solid var(--accent);vertical-align:middle;margin-right:7px}
+.key.tx{border-top:3px dashed var(--ink)}
+.plot{display:block;width:100%;height:130px;margin:10px 0 7px;border-bottom:1px solid var(--line);
+ background:repeating-linear-gradient(var(--line) 0 1px,transparent 1px 43px)}
+.plot path{fill:none;stroke:var(--accent);stroke-width:2.5;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.plot .area{fill:var(--accent);stroke:none;opacity:.17}
+.plot .tx{stroke:var(--ink);stroke-width:2;stroke-dasharray:5 4}
+.note{display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 14px;color:var(--muted);font-size:14px}
+.meters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:26px clamp(24px,4vw,52px);
+ margin:38px 0;padding:30px 0;border:solid var(--line);border-width:1px 0}
+.bar{height:12px;border-radius:6px;background:var(--track);margin:10px 0 8px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:6px;background:var(--accent);transition:width .6s}
+.specs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:20px clamp(24px,4vw,52px)}
+.specs dt{color:var(--muted);font-size:15px}
+.specs dd{font-weight:600;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.gate{min-height:100vh;display:flex;flex-direction:column}
+.gate .in{width:100%}
+.gate .mid{margin-top:auto;margin-bottom:auto;padding-top:28px;padding-bottom:64px}
+.gate h1{font-size:clamp(34px,6vw,54px);line-height:1.05;letter-spacing:-.03em;margin-bottom:12px}
+.gate form{max-width:430px;margin-top:30px}
+label{display:block;font-weight:600;margin-bottom:8px}
+input{width:100%;min-height:52px;padding:0 15px;border:2px solid transparent;border-radius:10px;background:#fff;color:#1d1a1c;font:16px var(--mono)}
+.gate .btn{width:100%;margin-top:12px}
+.err{background:#fff;color:#a31212;font-weight:600;border-radius:10px;padding:11px 15px;margin-bottom:16px}
+@media(max-width:1100px){.field:not(.gate) .glyph{display:none}}
+@media(max-width:400px){.nav{gap:0}.nav a,.nav button{padding:0 8px}}
+@media(max-width:720px){.charts{grid-template-columns:minmax(0,1fr)}.gate .glyph{width:62vw;top:auto;bottom:-14vw;transform:none}.acts .btn{flex:1 1 180px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+"""
+
+# Everything is inline: the page makes no third-party requests.
+GLYPH = ('<svg class="glyph" viewBox="0 0 240 200" aria-hidden="true">'
+         '<path d="M30 40l60 60-60 60"/><path class="cur" d="M120 160h85"/></svg>')
+MARK = ('<svg viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="var(--accent)"/>'
+        '<path d="M9 11l6 6-6 6M18 23h7" fill="none" stroke="var(--on)" stroke-width="3"/></svg>')
+BRAND = '<div class="brand">' + MARK + '<span>SSH Access</span></div>'
+THEME_BTN = '<button type="button" id="theme">Dark mode</button>'
+
+
 def page(body, extra_js=""):
-    return """<!doctype html>
-<html lang="en" data-theme="dark"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SSH Access</title>
-<style>
-:root{color-scheme:dark;--bg:#070d19;--bg2:#0d1830;--card:#0f1a2e;--card2:#13223c;--text:#e6edf7;
- --muted:#8ea0b8;--border:#22304a;--accent:#38bdf8;--accent2:#22d3ee;--btn:#2563eb;--bar1:#38bdf8;--bar2:#22d3ee}
-[data-theme="light"]{color-scheme:light;--bg:#f1f5fb;--bg2:#e7eefb;--card:#ffffff;--card2:#f4f8ff;--text:#0f172a;
- --muted:#5f7189;--border:#dbe4f0;--accent:#0284c7;--accent2:#0891b2;--btn:#2563eb;--bar1:#0ea5e9;--bar2:#06b6d4}
-*{box-sizing:border-box}
-body{margin:0;min-height:100vh;padding:28px 16px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
- color:var(--text);background:radial-gradient(1100px 500px at 50% -12%,var(--bg2),transparent),var(--bg)}
-.wrap{max-width:820px;margin:0 auto}
-.card{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:22px;
- box-shadow:0 18px 44px rgba(2,8,23,.35)}
-.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px;flex-wrap:wrap}
-.brand{display:flex;align-items:center;gap:12px}
-.logo{width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;
- background:linear-gradient(135deg,var(--accent),var(--accent2));flex:none}
-.logo img{width:24px;height:24px;display:block}
-h1{margin:0;font-size:19px}
-.sub{margin:2px 0 0;color:var(--muted);font-size:12.5px}
-.actions{display:flex;gap:8px;flex-wrap:wrap}
-.chip{cursor:pointer;border:1px solid var(--border);background:var(--card2);color:var(--text);
- border-radius:999px;padding:8px 14px;font-size:13px;text-decoration:none}
-.chip:hover{border-color:var(--accent)}
-.label{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:20px 0 8px}
-.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-.big{font-size:clamp(20px,4.5vw,30px);font-weight:700;letter-spacing:.02em}
-.hl{background:linear-gradient(120deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
-.code{flex:1;min-width:240px;display:flex;gap:8px;align-items:center;background:var(--card2);
- border:1px solid var(--border);border-radius:12px;padding:10px 12px}
-.code code{flex:1;font-size:13px;overflow-wrap:anywhere}
-button,.btn{cursor:pointer;border:1px solid var(--border);background:var(--card2);color:var(--text);
- border-radius:10px;padding:9px 14px;font-size:13.5px;text-decoration:none;text-align:center}
-.btn{background:var(--btn);border-color:var(--btn);color:#fff;font-weight:600}
-button:hover{border-color:var(--accent)}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
-.stat{background:var(--card2);border:1px solid var(--border);border-radius:14px;padding:14px}
- .stat .k{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:7px}
-.ic{width:17px;height:17px;flex:none;color:var(--accent)}
-.ic.spin{animation:icspin 4s linear infinite}
-.ic.pulse{animation:icpulse 1.8s ease-in-out infinite}
-.ic.move{animation:icmove 2s ease-in-out infinite}
-@keyframes icspin{to{transform:rotate(360deg)}}
-@keyframes icpulse{0%,100%{opacity:.45;transform:scale(.9)}50%{opacity:1;transform:scale(1.1)}}
-@keyframes icmove{0%,100%{transform:translateX(-2px)}50%{transform:translateX(2px)}}
-.stat .v{font-size:14.5px;font-weight:600;margin-top:5px;overflow-wrap:anywhere}
-.bar{height:7px;border-radius:999px;background:var(--border);margin-top:10px;overflow:hidden}
-.bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--bar1),var(--bar2));width:0;transition:width .6s}
-.pct{font-size:11px;color:var(--muted);margin-top:5px}
-.meta{color:var(--muted);font-size:12px;margin-top:12px}
-footer{color:var(--muted);font-size:12px;text-align:center;margin-top:16px}
-input[type=password]{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--border);
- background:var(--card2);color:var(--text);font-size:15px;margin:6px 0 12px;outline:none}
-input[type=password]:focus{border-color:var(--accent)}
-.btn.w{width:100%;padding:12px;font-size:15px}
-.err{color:#ef4444;font-size:13.5px;margin:2px 0 10px}
-.center{display:flex;flex-direction:column;align-items:center;text-align:center;padding:34px 26px}
-.center img{width:46px;height:46px;margin-bottom:12px}
-""" + """
-</style></head><body><div class="wrap">""" + body + """<footer>Live · refreshes every 3s</footer></div>
-<script>
-function toggleTheme(){var t=document.documentElement.dataset.theme==='dark'?'light':'dark';
- document.documentElement.dataset.theme=t;localStorage.setItem('theme',t)}
-(function(){var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t})();
-""" + extra_js + """
-</script></body></html>"""
+    return ('<!doctype html><html lang="en" data-theme="light" data-os="' + OS_THEME + '"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width, initial-scale=1"><title>SSH Access</title>'
+            '<script>(function(){var t;try{t=localStorage.getItem("theme")}catch(e){}'
+            'document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")})()</script>'
+            '<style>' + CSS + '</style></head><body>' + body + '<script>' + extra_js + '</script></body></html>')
 
 
 def login(error=""):
-    e = '<p class="err">' + error + '</p>' if error else ''
-    body = ('<div class="card center"><div class="logo"><img src="https://cdn.simpleicons.org/openssh/ffffff" alt=""></div>'
-            '<h1>SSH Access</h1><p class="sub">Enter the WEB_PASSWORD to view connection details and live system info.</p>'
-            '<div style="width:100%">' + e +
-            '<form method="post"><input type="password" name="password" placeholder="WEB_PASSWORD" autofocus>'
-            '<button class="btn w" type="submit">Unlock</button></form></div></div>')
-    return page(body)
+    e = '<p class="err" role="alert">' + html.escape(error) + '</p>' if error else ''
+    return page('<div class="field gate">' + GLYPH + '<header class="in top">' + BRAND + '</header>'
+                '<main class="in mid"><h1>Unlock your server</h1>'
+                '<p class="lead">See the SSH address and live system stats.</p>'
+                '<form method="post">' + e + '<label for="pw">Web password</label>'
+                '<input id="pw" type="password" name="password" autocomplete="current-password" required autofocus>'
+                '<button class="btn" type="submit">Unlock</button>'
+                '<p class="hint">This is the WEB_PASSWORD variable of your service.</p></form></main></div>')
+
+
+DASH_JS = r"""
+var $=function(i){return document.getElementById(i)},root=document.documentElement,N=60,cpu=[],rx=[],tx=[];
+function label(){$('theme').textContent=root.dataset.theme==='dark'?'Light mode':'Dark mode'}
+$('theme').onclick=function(){root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';
+ try{localStorage.setItem('theme',root.dataset.theme)}catch(e){}label()};
+label();
+function select(){var r=document.createRange();r.selectNodeContents($('cmd'));var s=getSelection();s.removeAllRanges();s.addRange(r)}
+function copied(t){$('copy').textContent=t;setTimeout(function(){$('copy').textContent='Copy command'},2000)}
+if($('copy'))$('copy').onclick=function(){
+ if(!navigator.clipboard){select();copied('Selected, now copy');return}
+ navigator.clipboard.writeText($('cmd').textContent).then(function(){copied('Copied')},function(){select();copied('Selected, now copy')})};
+function push(a,v){a.push(+v||0);if(a.length>N)a.shift()}
+function line(a,max){return a.map(function(v,i){
+ return (i?'L':'M')+(600*(N-a.length+i)/(N-1)).toFixed(1)+' '+(126-120*Math.min(1,v/max)).toFixed(1)}).join('')}
+function draw(p,a,max){var d=line(a,max);$(p).setAttribute('d',d);
+ if($(p+'-area')&&a.length>1)$(p+'-area').setAttribute('d',d+'L600 130L'+(600*(N-a.length)/(N-1)).toFixed(1)+' 130Z')}
+function live(ok){$('live').textContent=ok?'Live, updates every 3 seconds':'Connection lost, retrying';$('live').className=ok?'live':'live off'}
+async function refresh(){try{var r=await fetch('/api/stats');
+ if(r.status===401){location.href='/';return}
+ if(!r.ok)throw 0;var d=await r.json();
+ document.querySelectorAll('[data-stat]').forEach(function(e){var k=e.dataset.stat;if(k in d&&e.textContent!==String(d[k]))e.textContent=d[k]});
+ document.querySelectorAll('[data-bar]').forEach(function(e){var k=e.dataset.bar;if(k in d)e.style.width=d[k]+'%'});
+ push(cpu,d.cpu_usage);push(rx,d.net_rx_bps);push(tx,d.net_tx_bps);
+ var m=Math.max.apply(null,rx.concat(tx,1024));
+ draw('cpu',cpu,100);draw('rx',rx,m);draw('tx',tx,m);live(true)}catch(e){live(false)}}
+setTimeout(function(){refresh();setInterval(refresh,3000)},800);
+"""
 
 
 def dashboard():
     s = stats()
     cmd = ssh_cmd()
     link = ssh_link()
-    logo = "https://cdn.simpleicons.org/" + LOGO_SLUG + "/ffffff"
-    parts = []
-    # header
-    parts.append('<div class="card">')
-    parts.append('<div class="top"><div class="brand">'
-                 '<div class="logo"><img src="' + logo + '" alt="" onerror="this.parentElement.style.background=\'#334\'"></div>'
-                 '<div><h1>SSH Access</h1><p class="sub">' + html.escape(hostport) + '</p></div></div>'
-                 '<div class="actions"><button class="chip" onclick="toggleTheme()">Light / Dark</button>'
-                 '<a class="chip" href="/logout">Log out</a></div></div>')
-    # hero
-    parts.append('<div class="label">SSH IPv4:PORT</div>')
-    parts.append('<div class="big mono hl" data-stat="ipport">' + html.escape(ipport) + '</div>')
+
+    def val(key):
+        return '<span data-stat="' + key + '">' + html.escape(str(s.get(key, "-"))) + '</span>'
+
+    def meter(key, label):
+        if key not in s:
+            return ""
+        pct = key + "_pct"
+        return ('<div><div class="k">' + label + '</div><div class="num">' + val(pct) + '%</div>'
+                '<div class="bar"><i data-bar="' + pct + '" style="width:' + str(s.get(pct, 0)) + '%"></i></div>'
+                '<div class="note">' + val(key) + '</div></div>')
+
+    def spec(key, label):
+        return '<div><dt>' + label + '</dt><dd>' + val(key) + '</dd></div>' if key in s else ""
+
+    hero = ('<div class="field">' + GLYPH + '<header class="in top">' + BRAND + '<nav class="nav">' + THEME_BTN
+            + '<a href="/logout">Log out</a></nav></header><section class="in hero">'
+            '<p class="lead">Your server is reachable at</p>'
+            '<h1 class="addr" data-stat="ipport">' + html.escape(ipport) + '</h1>')
     if cmd:
-        parts.append('<div class="row"><div class="code"><code id="cmd" class="mono">' + html.escape(cmd) + '</code>'
-                     '<button onclick="navigator.clipboard.writeText(document.getElementById(\'cmd\').innerText)">Copy</button></div>'
-                     + ('<a class="btn" href="' + html.escape(link) + '">Open in Termius</a>' if link else '') + '</div>')
-    parts.append('<div class="meta">user: <b>' + html.escape(user) + '</b> · endpoint: <b>' + html.escape(hostport) + '</b></div>')
-    parts.append('</div>')
-    # stats
-    parts.append('<div class="label">System · live</div><div class="grid">')
+        hero += ('<div class="term"><div class="tbar"><i></i><i></i><i></i><span>' + html.escape(user or "root") + ' on '
+                 + html.escape(OS_NAME) + '</span></div><div class="tbody"><b>$ </b><span id="cmd">' + html.escape(cmd)
+                 + '</span></div></div><div class="acts"><button class="btn" id="copy" type="button">Copy command</button>'
+                 '<a class="btn alt" href="' + html.escape(link) + '">Open in Termius</a></div>')
+    hero += ('<p class="hint">Hostname endpoint: ' + html.escape(hostport) + '. The SSH password is your SSH_PASSWORD variable, '
+             'or the one in the deploy logs if you left it unset.</p></section></div>')
 
-    def card(key, label):
-        v = s.get(key, "")
-        return ('<div class="stat"><div class="k">' + ic(key) + label + '</div><div class="v" data-stat="' + key + '">'
-                + html.escape(str(v)) + '</div></div>')
-
-    parts.append(card("os", "OS"))
-    parts.append(card("vcpu", "vCPU"))
-    if "cpu" in s:
-        parts.append(card("cpu", "CPU"))
-    parts.append(bar_card("cpu_usage", "CPU USAGE", s))
-    parts.append(bar_card("ram", "RAM", s))
-    parts.append(bar_card("disk", "DISK", s))
-    if "volume" in s:
-        parts.append(bar_card("volume", "VOLUME DISK", s))
-    parts.append(net_card(s))
-    parts.append(card("load", "LOAD"))
-    if "uptime" in s:
-        parts.append(card("uptime", "UPTIME"))
-    parts.append('</div>')
-    js = """
-async function refresh(){try{var r=await fetch('/api/stats');if(!r.ok)return;var d=await r.json();
- document.querySelectorAll('[data-stat]').forEach(function(e){var k=e.getAttribute('data-stat');if(k in d)e.textContent=d[k]});
- document.querySelectorAll('[data-bar]').forEach(function(e){var k=e.getAttribute('data-bar');if(k in d)e.style.width=d[k]+'%'});
-}catch(e){}}
-refresh();setInterval(refresh,3000);
-"""
-    return page(''.join(parts), js)
-
-
-def ic(k):
-    s = '<svg class="ic %s" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">%s</svg>'
-    icons = {
-      "cpu_usage": ("spin", '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>'),
-      "ram": ("pulse", '<rect x="2" y="7" width="20" height="10" rx="2"/><path d="M6 10v4M10 10v4M14 10v4M18 10v4"/>'),
-      "disk": ("spin", '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 3v3M21 12h-3M12 21v-3M3 12h3"/>'),
-      "volume": ("spin", '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>'),
-      "net": ("move", '<path d="M4 12h16M16 8l4 4-4 4M8 16l-4-4 4-4"/>'),
-      "load": ("pulse", '<path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/><circle cx="12" cy="18" r="1"/>'),
-      "uptime": ("spin", '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
-      "os": ("pulse", '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12h8M12 8v8"/>'),
-      "vcpu": ("pulse", '<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9z"/>'),
-    }
-    v = icons.get(k)
-    if not v:
-        return ""
-    cls, body = v
-    return s % (cls, body)
-
-
-def net_card(s):
-    def g(k):
-        return html.escape(str(s.get(k, "-")))
-    return ('<div class="stat"><div class="k">' + ic("net") + 'NETWORK</div>'
-            '<div class="v"><span data-stat="net_rx_rate">' + g("net_rx_rate") + '</span> ↓ · '
-            '<span data-stat="net_tx_rate">' + g("net_tx_rate") + '</span> ↑</div>'
-            '<div class="pct">RX <span data-stat="net_rx">' + g("net_rx") + '</span>'
-            ' · TX <span data-stat="net_tx">' + g("net_tx") + '</span></div></div>')
-
-
-def bar_card(key, label, s=None):
-    s = s or stats()
-    s_now = s.get(key, "")
-    pct = s.get(key + "_pct", 0)
-    return ('<div class="stat"><div class="k">' + ic(key) + label + '</div><div class="v" data-stat="' + key + '">'
-            + html.escape(str(s_now)) + '</div>'
-            '<div class="bar"><i data-bar="' + key + '_pct" style="width:' + str(pct) + '%"></i></div>'
-            '<div class="pct" data-stat="' + key + '_pct">' + str(pct) + '% used</div></div>')
+    plot = '<svg class="plot" viewBox="0 0 600 130" preserveAspectRatio="none" aria-hidden="true">'
+    body = ('<main class="in"><div class="head"><h2>System right now</h2>'
+            '<div class="live" id="live" role="status">Live, updates every 3 seconds</div></div>'
+            '<section class="charts"><div><div class="k">CPU usage</div><div class="num">' + val("cpu_usage") + '%</div>'
+            + plot + '<path class="area" id="cpu-area"/><path id="cpu"/></svg>'
+            '<div class="note"><span>Last 3 minutes</span><span>Scale 0 to 100%</span></div></div>'
+            '<div><div class="k">Network</div><div class="pair">'
+            '<div class="num"><i class="key"></i>' + val("net_rx_rate") + ' <small>in</small></div>'
+            '<div class="num"><i class="key tx"></i>' + val("net_tx_rate") + ' <small>out</small></div></div>'
+            + plot + '<path class="area" id="rx-area"/><path id="rx"/><path class="tx" id="tx"/></svg>'
+            '<div class="note"><span>Last 3 minutes</span><span>Total ' + val("net_rx") + ' in, ' + val("net_tx") + ' out</span></div></div>'
+            '</section><section class="meters">' + meter("ram", "RAM") + meter("disk", "Disk") + meter("volume", "Volume disk")
+            + '</section><dl class="specs">' + spec("os", "Operating system") + spec("cpu", "Processor") + spec("vcpu", "vCPU")
+            + spec("load", "Load, 1 / 5 / 15 min") + spec("uptime", "Uptime") + '</dl></main>')
+    return page(hero + body, DASH_JS)
 
 
 def token():
@@ -700,6 +729,8 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+# Take a first sample so the first page view already has CPU and network rates.
+stats()
 HTTPServer(("0.0.0.0", int(os.environ["SSH_INFO_PORT"])), Handler).serve_forever()
 PY
   SSH_INFO_USER="$SSH_USER" \
