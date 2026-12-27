@@ -33,6 +33,7 @@ valid_port() {
 SSH_USER="${SSH_USER:-root}"
 SSH_PORT="${SSH_PORT:-2222}"
 SSH_PASSWORD="${SSH_PASSWORD:-}"
+ANTI_DDOS="${ANTI_DDOS:-false}"
 # WEB_PASSWORD locks the browser info page (empty = info page disabled).
 WEB_PASSWORD="${WEB_PASSWORD:-}"
 # IP_PORT is the public proxy address in HOST:PORT form (e.g. the value
@@ -61,6 +62,13 @@ fi
 case "$SSH_PASSWORD" in
   *'
 '*) die "SSH_PASSWORD must not contain a newline" ;;
+esac
+
+# ---- ANTI_DDOS ------------------------------------------------------------
+case "$(printf '%s' "$ANTI_DDOS" | tr 'A-Z' 'a-z')" in
+  true | 1 | yes | on) ANTI_DDOS=1 ;;
+  false | 0 | no | off | "") ANTI_DDOS=0 ;;
+  *) die "ANTI_DDOS must be true or false, got '$ANTI_DDOS'" ;;
 esac
 
 # ---- SSH_PORT --------------------------------------------------------------
@@ -196,12 +204,21 @@ else
   PERMIT_ROOT_LOGIN="no"
 fi
 
+ANTI_DDOS_BLOCK=""
+if [ "$ANTI_DDOS" = "1" ]; then
+  ANTI_DDOS_BLOCK="MaxStartups 10:30:60
+MaxAuthTries 3
+LoginGraceTime 20
+MaxSessions 10"
+fi
+
 cat > /etc/ssh/sshd_config.d/00-railway.conf <<EOF
 Port ${SSH_PORT}
 PasswordAuthentication yes
 PermitRootLogin ${PERMIT_ROOT_LOGIN}
 PubkeyAuthentication yes
 UsePAM no
+${ANTI_DDOS_BLOCK}
 EOF
 
 # The drop-in is included first, so it wins over the distro defaults.
@@ -215,6 +232,7 @@ ssh-keygen -A >/dev/null
 
 # ---- Report ---------------------------------------------------------------
 log "sshd listening on 0.0.0.0:${SSH_PORT} (user: ${SSH_USER})"
+log "anti-ddos: $([ "$ANTI_DDOS" = "1" ] && echo enabled || echo disabled)"
 log "connect with: ssh -p ${SSH_PUBLIC_PORT} ${SSH_USER}@${SSH_HOST}"
 DISPLAY_IPV4="${SSH_IPV4:-$SSH_HOST}"
 log "SSH IPv4:PORT ${DISPLAY_IPV4}:${SSH_PUBLIC_PORT}"

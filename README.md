@@ -34,6 +34,7 @@ ssh -p <TCP_PROXY_PORT> root@<TCP_PROXY_HOST>
 | `SSH_PASSWORD` | no       | random  | Password for the SSH user. If unset, a random 24-char password is generated and logged |
 | `SSH_USER`     | no       | `root`  | Login user (letters, digits, `. _ -`, max 32). Created if it does not exist |
 | `SSH_PORT`     | no       | `2222`  | Port sshd listens on — point the TCP proxy here  |
+| `ANTI_DDOS`    | no       | `false` | `true` enables sshd rate limits (`MaxStartups`, `MaxAuthTries 3`, `LoginGraceTime 20`, `MaxSessions 10`) |
 | `OS`           | no       | `ubuntu` | Base image: `ubuntu`, `debian`, `rockylinux` or `oraclelinux` |
 | `VERSION`      | no       | `24.04` | Release tag for `OS` — Ubuntu: `20.04`, `22.04`, `24.04`, `25.10`; Debian: `12`, `13`; Rocky: `8`, `9`; Oracle: `8`, `9` |
 | `WEB_PASSWORD` | no       | –       | Password required to unlock the browser info page (enter it in the page form). Empty = info page disabled |
