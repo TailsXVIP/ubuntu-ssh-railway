@@ -30,6 +30,23 @@ esac
 [ "$SSH_PORT" -ge 1 ] && [ "$SSH_PORT" -le 65535 ] \
   || die "SSH_PORT must be between 1 and 65535, got '$SSH_PORT'"
 
+# ---- Pterodactyl Wings/Node detection --------------------------------------
+PTERO_WINGS_PORTS=""
+if command -v wings >/dev/null 2>&1 || [ -f /etc/pterodactyl/config.yml ] || [ -d /etc/pterodactyl ]; then
+  echo "install: Pterodactyl Wings/Node detected - keeping it untouched"
+  PTERO_WINGS_PORTS="2022 8080"
+  if [ -f /etc/pterodactyl/config.yml ]; then
+    for p in $(grep -oE 'port:[[:space:]]*[0-9]+' /etc/pterodactyl/config.yml | grep -oE '[0-9]+'); do
+      case " $PTERO_WINGS_PORTS " in *" $p "*) ;; *) PTERO_WINGS_PORTS="$PTERO_WINGS_PORTS $p" ;; esac
+    done
+  fi
+  for p in $PTERO_WINGS_PORTS; do
+    if [ "$p" = "$SSH_PORT" ]; then
+      die "SSH_PORT ${SSH_PORT} is already used by Pterodactyl Wings (SFTP/API). Pick another port, e.g. SSH_PORT=2222"
+    fi
+  done
+fi
+
 # ---- Install packages ------------------------------------------------------
 if command -v apt-get >/dev/null 2>&1; then
   export DEBIAN_FRONTEND=noninteractive
@@ -102,3 +119,6 @@ fi
 
 echo "install: sshd listening on port ${SSH_PORT} (user: ${SSH_USER})"
 echo "connect: ssh -p ${SSH_PORT} ${SSH_USER}@${SSH_ADDRESS}"
+if [ -n "$PTERO_WINGS_PORTS" ]; then
+  echo "install: Pterodactyl Wings/Node was left unchanged (its ports:${PTERO_WINGS_PORTS})"
+fi

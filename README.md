@@ -73,6 +73,11 @@ If `SSH_PASSWORD` is omitted it is generated and printed. The script installs
 It only touches the host's own `sshd`, so it also works on a VPS that has
 Pterodactyl installed (Pterodactyl runs in Docker and is unaffected).
 
+If Pterodactyl **Wings/Node** is detected (`/etc/pterodactyl`, `wings`), the
+installer warns, reads the Wings ports from `/etc/pterodactyl/config.yml`
+(SFTP 2022, API 8080 and any custom ports), and refuses to reuse one of them
+for `SSH_PORT` — ending with a reminder that Wings was left untouched.
+
 ## Testing
 
 `sh tests/validate.sh` runs the entrypoint offline against stubbed system
