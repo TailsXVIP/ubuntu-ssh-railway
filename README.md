@@ -59,6 +59,20 @@ Then read it back:
 railway variables --kv | grep SSH_PASSWORD
 ```
 
+## VPS (without Railway)
+
+Run the installer on a fresh Ubuntu / Debian / Rocky / Oracle VPS as root:
+
+```bash
+SSH_USER=root SSH_PASSWORD=«FREEPI_SECRET:SECRET_108» sh vps/install.sh
+```
+
+If `SSH_PASSWORD` is omitted it is generated and printed. The script installs
+`openssh-server`, configures a drop-in `sshd` config, opens the firewall if
+`ufw`/`firewalld` is active, restarts `sshd`, and prints the connect command.
+It only touches the host's own `sshd`, so it also works on a VPS that has
+Pterodactyl installed (Pterodactyl runs in Docker and is unaffected).
+
 ## Testing
 
 `sh tests/validate.sh` runs the entrypoint offline against stubbed system

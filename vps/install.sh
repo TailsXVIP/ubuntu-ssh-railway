@@ -1,0 +1,104 @@
+#!/bin/sh
+# Ubuntu/Debian/Rocky/Oracle VPS SSH installer.
+# Sets up openssh-server, a login user + password, and starts sshd.
+# Works on a plain VPS (and on a VPS that also runs Pterodactyl, since this
+# only configures the host's own sshd).
+#
+# Run as root:
+#   SSH_USER=root SSH_PASSWORD='your-password' sh install.sh
+# If SSH_PASSWORD is unset, a random one is generated and printed.
+
+set -eu
+
+[ "$(id -u)" -eq 0 ] || { echo "run as root (sudo sh install.sh)" >&2; exit 1; }
+
+SSH_USER="${SSH_USER:-root}"
+SSH_PORT="${SSH_PORT:-22}"
+SSH_PASSWORD="${SSH_PASSWORD:-}"
+SSH_ADDRESS="${SSH_ADDRESS:-}"
+
+die() { echo "install: $*" >&2; exit 1; }
+
+case "$SSH_USER" in
+  '' | *[!a-zA-Z0-9_.-]*) die "SSH_USER must be a valid username, got '$SSH_USER'" ;;
+esac
+[ "${#SSH_USER}" -le 32 ] || die "SSH_USER is too long"
+
+case "$SSH_PORT" in
+  '' | *[!0-9]*) die "SSH_PORT must be numbers only, got '$SSH_PORT'" ;;
+esac
+[ "$SSH_PORT" -ge 1 ] && [ "$SSH_PORT" -le 65535 ] \
+  || die "SSH_PORT must be between 1 and 65535, got '$SSH_PORT'"
+
+# ---- Install packages ------------------------------------------------------
+if command -v apt-get >/dev/null 2>&1; then
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update
+  apt-get install -y --no-install-recommends openssh-server passwd ca-certificates curl
+elif command -v dnf >/dev/null 2>&1; then
+  dnf -y install openssh-server passwd ca-certificates
+  command -v curl >/dev/null 2>&1 || dnf -y install curl
+elif command -v yum >/dev/null 2>&1; then
+  yum -y install openssh-server passwd ca-certificates
+  command -v curl >/dev/null 2>&1 || yum -y install curl
+else
+  die "unsupported system: no apt-get, dnf or yum"
+fi
+
+# ---- Password --------------------------------------------------------------
+if [ -z "$SSH_PASSWORD" ]; then
+  SSH_PASSWORD="$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+  echo "install: generated SSH password: $SSH_PASSWORD"
+fi
+
+if [ "$SSH_USER" != "root" ]; then
+  id -u "$SSH_USER" >/dev/null 2>&1 || useradd -m -s /bin/bash "$SSH_USER"
+fi
+printf '%s:%s\n' "$SSH_USER" "$SSH_PASSWORD" | chpasswd
+
+# ---- sshd config -----------------------------------------------------------
+PERMIT_ROOT_LOGIN="no"
+[ "$SSH_USER" = "root" ] && PERMIT_ROOT_LOGIN="yes"
+
+mkdir -p /etc/ssh/sshd_config.d
+cat > /etc/ssh/sshd_config.d/00-ssh-install.conf <<EOF
+Port ${SSH_PORT}
+PasswordAuthentication yes
+PermitRootLogin ${PERMIT_ROOT_LOGIN}
+PubkeyAuthentication yes
+EOF
+
+if [ -f /etc/ssh/sshd_config ] \
+  && ! grep -q '^Include /etc/ssh/sshd_config.d' /etc/ssh/sshd_config; then
+  sed -i '1i Include /etc/ssh/sshd_config.d/*.conf' /etc/ssh/sshd_config
+fi
+
+ssh-keygen -A >/dev/null 2>&1 || true
+
+# ---- Firewall --------------------------------------------------------------
+if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q 'Status: active'; then
+  ufw allow "${SSH_PORT}/tcp" >/dev/null 2>&1 || true
+fi
+if command -v firewall-cmd >/dev/null 2>&1; then
+  firewall-cmd --permanent --add-port="${SSH_PORT}/tcp" >/dev/null 2>&1 || true
+  firewall-cmd --reload >/dev/null 2>&1 || true
+fi
+
+# ---- Start ----------------------------------------------------------------
+if command -v systemctl >/dev/null 2>&1; then
+  systemctl enable ssh >/dev/null 2>&1 || systemctl enable sshd >/dev/null 2>&1 || true
+  systemctl restart ssh >/dev/null 2>&1 || systemctl restart sshd
+  echo "install: sshd restarted"
+else
+  echo "install: no systemd; starting sshd directly"
+  /usr/sbin/sshd -p "$SSH_PORT"
+fi
+
+# ---- Report ----------------------------------------------------------------
+if [ -z "$SSH_ADDRESS" ]; then
+  SSH_ADDRESS="$(hostname -I 2>/dev/null | awk '{print $1}')"
+fi
+[ -n "$SSH_ADDRESS" ] || SSH_ADDRESS="your-server-ip"
+
+echo "install: sshd listening on port ${SSH_PORT} (user: ${SSH_USER})"
+echo "connect: ssh -p ${SSH_PORT} ${SSH_USER}@${SSH_ADDRESS}"
