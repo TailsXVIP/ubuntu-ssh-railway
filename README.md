@@ -82,6 +82,11 @@ The installer backs up `/etc/ssh/sshd_config` to `.bak` once, validates the
 result with `sshd -t` before restarting, and warns if your current SSH session
 is on a port it is about to change.
 
+It also detects container environments where systemd is not PID 1 (e.g. Docker,
+LXC, Railway) and starts `sshd` directly instead of calling `systemctl`, so it
+works there too. If the chosen `SSH_PORT` is already in use it stops with a
+clear error.
+
 ## Testing
 
 `sh tests/validate.sh` runs the entrypoint offline against stubbed system

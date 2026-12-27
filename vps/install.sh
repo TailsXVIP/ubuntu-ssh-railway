@@ -121,13 +121,19 @@ if command -v firewall-cmd >/dev/null 2>&1; then
 fi
 
 # ---- Start ----------------------------------------------------------------
-if command -v systemctl >/dev/null 2>&1; then
+# A container may have the systemctl binary but no systemd as PID 1, which
+# makes every systemctl call fail. Only use systemd when it is really running.
+if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
   systemctl enable ssh >/dev/null 2>&1 || systemctl enable sshd >/dev/null 2>&1 || true
-  systemctl restart ssh >/dev/null 2>&1 || systemctl restart sshd
-  echo "install: sshd restarted"
+  systemctl restart ssh >/dev/null 2>&1 || systemctl restart sshd >/dev/null 2>&1 || true
+  echo "install: sshd restarted via systemd"
 else
-  echo "install: no systemd; starting sshd directly"
-  /usr/sbin/sshd -p "$SSH_PORT"
+  echo "install: systemd is not running (container?) - starting sshd directly"
+  if command -v ss >/dev/null 2>&1 && ss -ltn 2>/dev/null | grep -qE "[:.]${SSH_PORT}[[:space:]]"; then
+    die "SSH_PORT ${SSH_PORT} is already in use; choose another SSH_PORT"
+  else
+    /usr/sbin/sshd -p "$SSH_PORT" || die "could not start sshd"
+  fi
 fi
 
 # ---- Report ----------------------------------------------------------------
