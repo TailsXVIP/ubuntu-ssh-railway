@@ -46,7 +46,9 @@ password.
 - Four styles to pick from in the header: your distro's colours (Ubuntu, Debian,
   Rocky or Oracle), Terminal, Glass and Minimal
 - Light and dark mode, following your device until you switch it yourself.
-  Terminal is always dark. The browser remembers your choices
+  Terminal is always dark
+- Falling snow you can switch on or off with the snowflake button (off by default)
+- The browser remembers your choices
 
 The page is off when `WEB_PASSWORD` is empty. If the domain does not load, check
 that it points at the port in the `info page served on port ...` log line.

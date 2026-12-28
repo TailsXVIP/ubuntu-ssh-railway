@@ -482,17 +482,17 @@ CSS = """
  --shadow:0 1px 2px rgba(20,10,16,.05),0 10px 28px rgba(20,10,16,.06);
  --font:Ubuntu,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
  --mono:ui-monospace,"Ubuntu Mono","SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
- --ok:#16a34a;--warn:#d97706;--bad:#dc2626;color-scheme:light}
+ --snow:#8db3da;--ok:#16a34a;--warn:#d97706;--bad:#dc2626;color-scheme:light}
 [data-os=debian]{--field:#33071b;--field2:#560c2e;--accent:#d70a53;--on:#fff}
 [data-os=rocky]{--field:#05291f;--field2:#0a4535;--accent:#10b981;--on:#04231a;--soft:#c0d8cf}
 [data-os=oracle]{--field:#30100b;--field2:#531d14;--accent:#c74634;--on:#fff;--soft:#dfcac6}
 [data-os=linux]{--field:#17191d;--field2:#2b2f36;--accent:#f5c211;--on:#17191d;--soft:#cdd0d6}
 [data-theme=dark]{--bg:#0f0d0f;--ink:#f3eff1;--muted:#a99fa5;--line:#2c272a;--card:#181518;--card2:#211d20;
- --track:#2d272b;--shadow:none;color-scheme:dark}
+ --track:#2d272b;--shadow:none;--snow:#fff;color-scheme:dark}
 :root[data-style=terminal]{--bg:#020803;--ink:#b9f6c4;--muted:#62a46f;--line:#133b1e;--card:#041207;--card2:#061a0b;
  --track:#0d2c15;--accent:#39ff6a;--on:#021006;--hero:repeating-linear-gradient(0deg,rgba(57,255,106,.04) 0 1px,transparent 1px 4px),#020803;
  --hink:#d7ffde;--hsoft:#6fbf7d;--hcard:#041207;--hline:#17602a;--term:#010501;--tbar:#06200d;--radius:4px;
- --shadow:none;--font:var(--mono);color-scheme:dark}
+ --shadow:none;--snow:#b9f6c4;--font:var(--mono);color-scheme:dark}
 :root[data-style=glass]{--bg:radial-gradient(900px 600px at 8% -8%,#a5dde9,transparent 60%),radial-gradient(800px 620px at 100% 0,#c3cff3,transparent 55%),#eaf1f6;
  --ink:#0d1b2a;--muted:#4b5e70;--line:rgba(13,27,42,.1);--card:rgba(255,255,255,.55);--card2:rgba(255,255,255,.65);
  --track:rgba(13,27,42,.1);--accent:#0f766e;--on:#fff;--hero:transparent;--hink:#0d1b2a;--hsoft:#4b5e70;
@@ -538,6 +538,8 @@ button,select,input{font:inherit;color:inherit}
 .ib svg{width:20px;height:20px}
 .ib .sun,[data-theme=dark] .ib .moon{display:none}
 [data-theme=dark] .ib .sun{display:block}
+.ib[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on)}
+#flakes{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9}
 .ib:disabled{opacity:.4;cursor:not-allowed}
 .ic{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .hgrid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start;
@@ -650,6 +652,8 @@ main .cp{border-color:var(--line)}
 @media(max-width:560px){.brand span{display:none}.acts .btn{flex:1 1 200px}
  .gauges{grid-template-columns:minmax(0,1fr);gap:10px}.gauge{flex-direction:row;text-align:start;gap:16px}
  .ring{width:84px;flex:none;margin:0}.num{font-size:19px}.gauge .k{font-size:16px}.gt{flex:1}}
+@media(max-width:430px){.bar{gap:8px}.ctl{gap:6px}.ctl select,.ctl a{font-size:14px;padding:0 9px}
+ .sel select{padding-right:26px}.sel::after{right:11px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 """
 
@@ -666,6 +670,10 @@ THEME_BTN = ('<button type="button" class="ib" id="theme" aria-label="Switch the
              + ICON % ("moon", '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>')
              + ICON % ("sun", '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4'
                               'M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>') + '</button>')
+SNOW_BTN = ('<button type="button" class="ib" id="snow" aria-label="Snow" aria-pressed="false">'
+            + ICON % ("flake", '<path d="M12 2v20M3.3 7l17.4 10M20.7 7L3.3 17M9 3.5l3 3 3-3M9 20.5l3-3 3 3'
+                               'M3 11l4.1-1.1L6 5.8M21 13l-4.1 1.1 1.1 4.1M18 5.8l-1.1 4.1L21 11M6 18.2l1.1-4.1L3 13"/>')
+            + '</button>')
 
 HEAD_JS = ('(function(){var d=document.documentElement,t,s;try{t=localStorage.getItem("theme");s=localStorage.getItem("style")}catch(e){}'
            'd.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");'
@@ -680,6 +688,23 @@ function sync(){var t=$('theme'),term=root.dataset.style==='terminal';
 $('theme').onclick=function(){root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';save('theme',root.dataset.theme);sync()};
 $('style').onchange=function(){root.dataset.style=this.value;save('style',this.value);sync()};
 sync();
+// Snow is off until switched on. With reduced motion the flakes are drawn but stay still.
+(function(){var b=$('snow'),still=matchMedia('(prefers-reduced-motion: reduce)'),on=false,cv,cx,fl=[],raf=0,last=0,w,h;
+ try{on=localStorage.getItem('snow')==='on'}catch(e){}
+ function size(){var r=Math.min(2,devicePixelRatio||1),n;w=innerWidth;h=innerHeight;cv.width=w*r;cv.height=h*r;cx.setTransform(r,0,0,r,0,0);
+  n=Math.min(140,Math.round(w*h/9000));fl.length=Math.min(fl.length,n);
+  while(fl.length<n)fl.push({x:Math.random(),y:Math.random(),r:1+Math.random()*2.5,p:Math.random()*6.3})}
+ function paint(t){var dt=still.matches?0:Math.min(50,t-last);last=t;cx.clearRect(0,0,w,h);
+  cx.fillStyle=getComputedStyle(root).getPropertyValue('--snow').trim();
+  fl.forEach(function(f){f.y+=dt*(.012+f.r*.012)/h;f.p+=dt*.0008;if(f.y*h>h+5){f.y=-5/h;f.x=Math.random()}
+   cx.globalAlpha=.35+f.r*.15;cx.beginPath();cx.arc(f.x*w+Math.sin(f.p)*14,f.y*h,f.r,0,6.3);cx.fill()});
+  raf=requestAnimationFrame(paint)}
+ function set(){cancelAnimationFrame(raf);b.setAttribute('aria-pressed',String(on));b.title=on?'Turn snow off':'Turn snow on';
+  if(!on){if(cv)cv.remove();cv=null;return}
+  cv=document.createElement('canvas');cv.id='flakes';cv.setAttribute('aria-hidden','true');cx=cv.getContext('2d');
+  document.body.appendChild(cv);size();last=performance.now();raf=requestAnimationFrame(paint)}
+ b.onclick=function(){on=!on;save('snow',on?'on':'off');set()};
+ addEventListener('resize',function(){if(cv)size()});set()})();
 document.addEventListener('click',function(e){var b=e.target.closest('[data-copy]');if(!b)return;var t=b.getAttribute('data-copy'),l=b.querySelector('.lb');
  function done(ok){b.classList.toggle('ok',ok);if(l)l.textContent=ok?'Copied':'Copy failed';
   if($('say'))$('say').textContent=ok?'Copied to clipboard':'Copy failed. Select the text and copy it yourself.';
@@ -700,7 +725,7 @@ def page(body, extra_js=""):
 def header(dash):
     opts = ''.join('<option value="' + v + '">' + html.escape(l) + '</option>' for v, l in STYLES)
     return ('<header class="in bar">' + BRAND + '<div class="ctl"><label class="sel"><span class="vh">Style</span>'
-            '<select id="style">' + opts + '</select></label>' + THEME_BTN
+            '<select id="style">' + opts + '</select></label>' + SNOW_BTN + THEME_BTN
             + ('<a href="/logout">Log out</a>' if dash else '') + '</div></header>')
 
 
