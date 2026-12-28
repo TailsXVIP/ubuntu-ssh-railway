@@ -43,11 +43,12 @@ password.
 - Ready-to-copy commands to upload and download files, open SFTP and forward a port
 - Gauges for CPU, memory, disk and volume, which turn amber at 75% and red at 90%
 - CPU and network charts for the last 3 minutes, updated every 3 seconds
-- Four styles to pick from in the header: your distro's colours (Ubuntu, Debian,
-  Rocky or Oracle), Terminal, Glass and Minimal
+- Five styles to pick from in the header: your distro's colours (Ubuntu, Debian,
+  Rocky or Oracle), Terminal, Glass, Minimal and Snow
 - Light and dark mode, following your device until you switch it yourself.
   Terminal is always dark
-- Falling snow you can switch on or off with the snowflake button (off by default)
+- Falling snow you can switch on or off with the snowflake button (on by
+  default only in the Snow style)
 - The browser remembers your choices
 
 The page is off when `WEB_PASSWORD` is empty. If the domain does not load, check

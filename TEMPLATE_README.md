@@ -26,7 +26,7 @@ Open the service's public domain and enter `WEB_PASSWORD` from the **Variables**
 - your SSH address and connect command, with copy buttons
 - ready-made commands for file transfer, SFTP and port forwarding
 - live CPU, memory, disk, volume and network stats
-- four styles, with light and dark mode
+- five styles, with light and dark mode
 
 ### Variables
 

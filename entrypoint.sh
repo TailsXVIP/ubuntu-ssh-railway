@@ -472,7 +472,7 @@ def ssh_link():
 
 
 OS_LABEL = {"ubuntu": "Ubuntu", "debian": "Debian", "rocky": "Rocky", "oracle": "Oracle"}.get(OS_THEME, "Classic")
-STYLES = [("distro", OS_LABEL), ("terminal", "Terminal"), ("glass", "Glass"), ("minimal", "Minimal")]
+STYLES = [("distro", OS_LABEL), ("terminal", "Terminal"), ("glass", "Glass"), ("minimal", "Minimal"), ("snow", "Snow")]
 
 CSS = """
 :root{--field:#2c0b22;--field2:#47133a;--accent:#e95420;--on:#1b0614;--soft:#dccbd5;
@@ -508,6 +508,12 @@ CSS = """
 :root[data-style=minimal][data-theme=dark]{--bg:#0b0b0c;--ink:#ededed;--muted:#9a9a9a;--line:#232325;--card:#111113;
  --card2:#18181b;--track:#232325;--accent:#60a5fa;--on:#0b1220;--hero:#0b0b0c;--hink:#ededed;--hsoft:#9a9a9a;
  --hcard:#111113;--hline:#26262a;--term:#000;--tbar:#1c1c1f}
+:root[data-style=snow]{--field:#0b2a4a;--field2:#1d5a8c;--soft:#cfe3f5;--bg:#eef5fb;--ink:#10263b;--muted:#4c6479;
+ --line:#d3e2ef;--card:#fff;--card2:#f1f7fc;--track:#dce9f4;--accent:#0369a1;--on:#fff;--hero:linear-gradient(180deg,#0b2a4a,#1d5a8c);
+ --term:#081a2c;--tbar:#16324c;--radius:18px;--shadow:0 1px 2px rgba(11,42,74,.05),0 10px 28px rgba(11,42,74,.08)}
+:root[data-style=snow] .hero{--accent:#7dd3fc;--on:#082f49}
+:root[data-style=snow][data-theme=dark]{--bg:#07131f;--ink:#e8f3fc;--muted:#93acc2;--line:#1b3044;--card:#0d1e2e;--card2:#13283b;
+ --track:#1b3348;--accent:#7dd3fc;--on:#082f49;--hero:linear-gradient(180deg,#050f1a,#0f3250);--term:#030b13;--tbar:#10283d;--shadow:none}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;min-height:100vh;background:var(--bg);background-attachment:fixed;color:var(--ink);
  font:16px/1.5 var(--font);overflow-x:hidden}
@@ -677,7 +683,7 @@ SNOW_BTN = ('<button type="button" class="ib" id="snow" aria-label="Snow" aria-p
 
 HEAD_JS = ('(function(){var d=document.documentElement,t,s;try{t=localStorage.getItem("theme");s=localStorage.getItem("style")}catch(e){}'
            'd.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");'
-           'if(/^(distro|terminal|glass|minimal)$/.test(s||""))d.dataset.style=s})()')
+           'if(/^(distro|terminal|glass|minimal|snow)$/.test(s||""))d.dataset.style=s})()')
 
 COMMON_JS = r"""
 var $=function(i){return document.getElementById(i)},root=document.documentElement;
@@ -686,11 +692,12 @@ function sync(){var t=$('theme'),term=root.dataset.style==='terminal';
  var l=term?'Terminal style is always dark':(root.dataset.theme==='dark'?'Switch to light mode':'Switch to dark mode');
  t.disabled=term;t.setAttribute('aria-label',l);t.title=l;$('style').value=root.dataset.style}
 $('theme').onclick=function(){root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';save('theme',root.dataset.theme);sync()};
-$('style').onchange=function(){root.dataset.style=this.value;save('style',this.value);sync()};
+$('style').onchange=function(){root.dataset.style=this.value;save('style',this.value);sync();snowSync()};
 sync();
-// Snow is off until switched on. With reduced motion the flakes are drawn but stay still.
-(function(){var b=$('snow'),still=matchMedia('(prefers-reduced-motion: reduce)'),on=false,cv,cx,fl=[],raf=0,last=0,w,h;
- try{on=localStorage.getItem('snow')==='on'}catch(e){}
+// Snow starts on in the Snow style and off in the others; each remembers its own choice. With reduced motion the flakes are drawn but stay still.
+var snowSync=(function(){var b=$('snow'),still=matchMedia('(prefers-reduced-motion: reduce)'),on=false,cv,cx,fl=[],raf=0,last=0,w,h;
+ function key(){return root.dataset.style==='snow'?'snow-style':'snow'}
+ function load(){var v=null;try{v=localStorage.getItem(key())}catch(e){}on=v?v==='on':root.dataset.style==='snow';set()}
  function size(){var r=Math.min(2,devicePixelRatio||1),n;w=innerWidth;h=innerHeight;cv.width=w*r;cv.height=h*r;cx.setTransform(r,0,0,r,0,0);
   n=Math.min(140,Math.round(w*h/9000));fl.length=Math.min(fl.length,n);
   while(fl.length<n)fl.push({x:Math.random(),y:Math.random(),r:1+Math.random()*2.5,p:Math.random()*6.3})}
@@ -700,11 +707,11 @@ sync();
    cx.globalAlpha=.35+f.r*.15;cx.beginPath();cx.arc(f.x*w+Math.sin(f.p)*14,f.y*h,f.r,0,6.3);cx.fill()});
   raf=requestAnimationFrame(paint)}
  function set(){cancelAnimationFrame(raf);b.setAttribute('aria-pressed',String(on));b.title=on?'Turn snow off':'Turn snow on';
-  if(!on){if(cv)cv.remove();cv=null;return}
+  if(cv)cv.remove();cv=null;if(!on)return;
   cv=document.createElement('canvas');cv.id='flakes';cv.setAttribute('aria-hidden','true');cx=cv.getContext('2d');
   document.body.appendChild(cv);size();last=performance.now();raf=requestAnimationFrame(paint)}
- b.onclick=function(){on=!on;save('snow',on?'on':'off');set()};
- addEventListener('resize',function(){if(cv)size()});set()})();
+ b.onclick=function(){on=!on;save(key(),on?'on':'off');set()};
+ addEventListener('resize',function(){if(cv)size()});load();return load})();
 document.addEventListener('click',function(e){var b=e.target.closest('[data-copy]');if(!b)return;var t=b.getAttribute('data-copy'),l=b.querySelector('.lb');
  function done(ok){b.classList.toggle('ok',ok);if(l)l.textContent=ok?'Copied':'Copy failed';
   if($('say'))$('say').textContent=ok?'Copied to clipboard':'Copy failed. Select the text and copy it yourself.';
