@@ -9,8 +9,6 @@ system stats.
 
 ![Dashboard showing the SSH address, the connect command and live CPU, network, RAM and disk stats](docs/dashboard.png)
 
-[Railway marketplace page](https://railway.com/workspace/templates/00145ba5-1f07-4ccc-82d1-47155559de24/marketplace)
-
 ## Quick start
 
 1. Click **Deploy on Railway** above. Or choose **New Project → Deploy from
