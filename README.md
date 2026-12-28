@@ -1,119 +1,162 @@
-# Ubuntu 24.04 SSH on Railway
+# Ubuntu SSH on Railway
 
-One-click deploy template: Ubuntu 24.04 container running OpenSSH, reachable over
-Railway's TCP proxy.
+A Linux server you can SSH into, deployed on Railway in one click. It runs
+Ubuntu 24.04 by default (Debian, Rocky Linux and Oracle Linux also work) and
+includes a password-protected web page with your connection details and live
+system stats.
 
 [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/new/template/energetic-playfulness)
 
-Marketplace: https://railway.com/workspace/templates/00145ba5-1f07-4ccc-82d1-47155559de24/marketplace
+![Dashboard showing the SSH address, the connect command and live CPU, network, RAM and disk stats](docs/dashboard.png)
 
-## Deploy
+[Railway marketplace page](https://railway.com/workspace/templates/00145ba5-1f07-4ccc-82d1-47155559de24/marketplace)
 
-1. Click **Deploy on Railway** above — it opens
-   `railway.com/new/template/energetic-playfulness`.
-   (Or **New Project → Deploy from GitHub repo** and pick
-   `TailsXVIP/ubuntu-ssh-railway`.)
-2. Set the variables (below). If `SSH_PASSWORD` is unset a random one is
-   generated at boot and printed in the logs — it never lives in this repo.
-3. **Settings → Networking → TCP Proxy** → add port `2222`. Railway shows
-   `host:port` for the proxy.
-4. Leave the proxy address alone — the container auto-detects Railway's
-   `RAILWAY_TCP_PROXY_DOMAIN` + `RAILWAY_TCP_PROXY_PORT`, prints the exact
-   `ssh` command and resolves the IPv4 (`SSH IPv4:PORT ...`).
-5. Connect:
+## Quick start
+
+1. Click **Deploy on Railway** above. Or choose **New Project → Deploy from
+   GitHub repo** and pick `TailsXVIP/ubuntu-ssh-railway`.
+2. Set `SSH_PASSWORD`, and `WEB_PASSWORD` if you want the web page. Without
+   `SSH_PASSWORD`, a random password is created at each start and printed in
+   the deploy logs.
+3. If the service has no TCP proxy yet, add one under **Settings → Networking →
+   TCP Proxy** with port `2222`.
+4. Copy the `connect with: ssh ...` command from the deploy logs, or fill in the
+   proxy address yourself:
 
 ```bash
 ssh -p <TCP_PROXY_PORT> root@<TCP_PROXY_HOST>
-# password: the value of SSH_PASSWORD
 ```
+
+The container finds the proxy address by itself. It stops with an error if
+there is no TCP proxy and `IP_PORT` is not set.
+
+## Web dashboard
+
+Set `WEB_PASSWORD`, add a public domain to the service, open it and enter that
+password.
+
+| Login | Phone, dark mode |
+| ----- | ---------------- |
+| <img src="docs/login.png" alt="Login page with a web password field" width="560"> | <img src="docs/mobile.png" alt="Dashboard on a phone in dark mode" width="220"> |
+
+- SSH address and connect command, with a copy button and a Termius link
+- CPU and network charts for the last 3 minutes, updated every 3 seconds
+- RAM, disk and volume usage, load, uptime and processor details
+- Colours that match the distro: Ubuntu, Debian, Rocky or Oracle
+- Light and dark mode, following your device until you switch it yourself
+
+The page is off when `WEB_PASSWORD` is empty. If the domain does not load, check
+that it points at the port in the `info page served on port ...` log line.
 
 ## Variables
 
-| Variable       | Required | Default | Description                                      |
-| -------------- | -------- | ------- | ------------------------------------------------ |
-| `SSH_PASSWORD` | no       | random  | Password for the SSH user. If unset, a random 24-char password is generated and logged |
-| `SSH_USER`     | no       | `root`  | Login user (letters, digits, `. _ -`, max 32). Created if it does not exist |
-| `SSH_PORT`     | no       | `2222`  | Port sshd listens on — point the TCP proxy here  |
-| `ANTI_DDOS`    | no       | `false` | `true` enables sshd rate limits (`MaxStartups`, `MaxAuthTries 3`, `LoginGraceTime 20`, `MaxSessions 10`) |
-| `OS`           | no       | `ubuntu` | Base image: `ubuntu`, `debian`, `rockylinux` or `oraclelinux` |
-| `VERSION`      | no       | `24.04` | Release tag for `OS` — Ubuntu: `20.04`, `22.04`, `24.04`, `25.10`; Debian: `12`, `13`; Rocky: `8`, `9`; Oracle: `8`, `9` |
-| `WEB_PASSWORD` | no       | –       | Password required to unlock the browser info page (enter it in the page form). Empty = info page disabled |
-| `SSH_ADDRESS`  | no       | –       | Optional manual override `HOST:PORT` (hostname or IPv4). Usually left unset — auto-detected |
+Everything is optional when a Railway TCP proxy is attached. The container stops
+with a clear message in the logs if an SSH value is invalid.
 
-Every variable is validated at boot. `SSH_ADDRESS` (if you set it) accepts a
-hostname (e.g. `sakura.proxy.rlwy.net`) or IPv4 address (four octets, 0-255)
-followed by a port from 1 to 65535. Bare `IP` values and out-of-range
-octets/ports are rejected. If `SSH_ADDRESS` is unset, Railway's
-`RAILWAY_TCP_PROXY_DOMAIN`/`RAILWAY_TCP_PROXY_PORT` are used; with no address
-at all the container stops with a clear error. The log prints the exact login
-command plus `SSH IPv4:PORT <ipv4>:<port>`.
+### SSH
 
-Generate the password with Railway's secret generator:
+| Variable       | Default | Description |
+| -------------- | ------- | ----------- |
+| `SSH_PASSWORD` | random  | Password for the SSH user |
+| `SSH_USER`     | `root`  | Login user, created if missing. Letters, digits, `.`, `_`, `-`; max 32 |
+| `SSH_PORT`     | `2222`  | Port sshd listens on. The TCP proxy must point to the same port |
+| `ANTI_DDOS`    | `false` | `true` limits login attempts and connections (`MaxStartups 10:30:60`, `MaxAuthTries 3`, `LoginGraceTime 20`, `MaxSessions 10`) |
+| `IP_PORT`      | auto    | Public address as `HOST:PORT`, with a hostname or IPv4. Overrides the detected proxy |
+| `SSH_ADDRESS`  | –       | Older name for `IP_PORT`; ignored when `IP_PORT` is set |
+
+### Web dashboard
+
+| Variable        | Default | Description |
+| --------------- | ------- | ----------- |
+| `WEB_PASSWORD`  | –       | Password for the web page. Empty turns the page off |
+| `SSH_INFO_PORT` | auto    | Port for the web page; must differ from `SSH_PORT`. Defaults to Railway's `PORT`, or to `8080` if the service has a public domain and `PORT` is unset or equal to `SSH_PORT` |
+
+### Image (used at build time)
+
+| Variable  | Default  | Description |
+| --------- | -------- | ----------- |
+| `OS`      | `ubuntu` | `ubuntu`, `debian`, `rockylinux` or `oraclelinux` |
+| `VERSION` | `24.04`  | Image tag. Ubuntu: `20.04`, `22.04`, `24.04`, `25.10`. Debian: `12`, `13`. Rocky and Oracle: `8`, `9` |
+
+Set both when you change `OS`, for example `OS=debian` and `VERSION=12`.
+
+### Advanced
+
+| Variable            | Default | Description |
+| ------------------- | ------- | ----------- |
+| `RAILWAY_API_TOKEN` | –       | Lets the container save the detected IPv4 address and port to `IP_PORT`. Not needed for normal use |
+
+### Set a password from the Railway CLI
 
 ```bash
 railway variables --set "SSH_USER=root" --set 'SSH_PASSWORD=${{secret(24)}}'
 ```
 
-Then read it back:
+Read it back:
 
 ```bash
 railway variables --kv | grep SSH_PASSWORD
 ```
 
-## VPS (without Railway)
+## Good to know
 
-Run the installer on a fresh Ubuntu / Debian / Rocky / Oracle VPS as root:
+- **Only the volume is kept.** The template mounts one at `/data`. Files
+  elsewhere are lost on redeploy, so save your work there.
+- **SSH may warn that the host key changed.** A rebuilt container can have new
+  host keys. After a redeploy you made yourself, clear the old key:
+
+  ```bash
+  ssh-keygen -R "[<TCP_PROXY_HOST>]:<TCP_PROXY_PORT>"
+  ```
+
+- **Password login is on.** Use long, different values for `SSH_PASSWORD` and
+  `WEB_PASSWORD`. For more than testing, use a non-root `SSH_USER`, which also
+  turns off root login over SSH, or add an SSH key.
+
+## Use it on your own VPS
+
+The installer sets up SSH on Ubuntu, Debian, Rocky or Oracle Linux without
+Railway. Run these as root:
 
 ```bash
-SSH_USER=root SSH_PASSWORD=«FREEPI_SECRET:SECRET_108» sh vps/install.sh
+git clone https://github.com/TailsXVIP/ubuntu-ssh-railway.git
+cd ubuntu-ssh-railway
+SSH_USER=root SSH_PASSWORD='choose-a-long-password' sh vps/install.sh
 ```
 
-If `SSH_PASSWORD` is omitted it is generated and printed. The script installs
-`openssh-server`, configures a drop-in `sshd` config, opens the firewall if
-`ufw`/`firewalld` is active, restarts `sshd`, and prints the connect command.
-It only touches the host's own `sshd`, so it also works on a VPS that has
-Pterodactyl installed (Pterodactyl runs in Docker and is unaffected).
+If you leave out `SSH_PASSWORD`, one is generated and printed. `SSH_PORT`
+defaults to `22` here. The installer:
 
-If Pterodactyl **Wings/Node** is detected (`/etc/pterodactyl`, `wings`), the
-installer warns, reads the Wings ports from `/etc/pterodactyl/config.yml`
-(SFTP 2022, API 8080 and any custom ports), and refuses to reuse one of them
-for `SSH_PORT` — ending with a reminder that Wings was left untouched.
+- installs `openssh-server` and opens the port in `ufw` or `firewalld` if active
+- backs up `/etc/ssh/sshd_config` once and tests the new config before restarting
+- warns you if it is about to change the port of your current SSH session
+- leaves Pterodactyl Wings alone and refuses to take one of its ports
+- also works in containers without systemd, where it starts `sshd` directly and
+  stops if the port is already in use
 
-The installer backs up `/etc/ssh/sshd_config` to `.bak` once, validates the
-result with `sshd -t` before restarting, and warns if your current SSH session
-is on a port it is about to change.
+## Pterodactyl
 
-It also detects container environments where systemd is not PID 1 (e.g. Docker,
-LXC, Railway) and starts `sshd` directly instead of calling `systemctl`, so it
-works there too. If the chosen `SSH_PORT` is already in use it stops with a
-clear error.
-
-## Pterodactyl (KVM VPS only)
-
-Pterodactyl Panel needs systemd, so it cannot run inside this Railway
-container. On a real KVM VPS run:
+Pterodactyl Panel needs systemd, so it cannot run in this Railway container. On
+a KVM VPS, run:
 
 ```bash
 sudo bash pterodactyl/install-vps.sh
 ```
 
-See `pterodactyl/README.md` for requirements and details.
+See [pterodactyl/README.md](pterodactyl/README.md) for the requirements.
 
-## Testing
+## Development
 
-`sh tests/validate.sh` runs the entrypoint offline against stubbed system
-commands and checks the accepted/rejected variable values and the printed
-`ssh` command. No root or Railway account is needed.
+| Path | Purpose |
+| ---- | ------- |
+| `Dockerfile` | Builds the image from `OS` and `VERSION` |
+| `entrypoint.sh` | Checks variables, sets up sshd and serves the dashboard |
+| `vps/install.sh` | SSH installer for a normal VPS |
+| `pterodactyl/` | Pterodactyl installer wrapper and guide |
+| `tests/validate.sh` | Offline tests for `entrypoint.sh` |
 
-## Volume
+Run the tests (no root access or Railway account needed):
 
-The service mounts a persistent volume at `/data` (1 GB by default). The info
-page reports its real size as `VOLUME DISK: ... (/data)`.
-
-## Notes
-
-- sshd listens on port `2222` (`SSH_PORT` overrides it); point the Railway TCP
-  proxy at the same port.
-- `PermitRootLogin` is only enabled when `SSH_USER` is `root`.
-- This template enables password auth. For anything beyond testing, switch
-  `SSH_USER` to a non-root user or add an SSH key.
+```bash
+sh tests/validate.sh
+```
