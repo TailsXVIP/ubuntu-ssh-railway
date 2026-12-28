@@ -39,11 +39,14 @@ password.
 | ----- | ---------------- |
 | <img src="docs/login.png" alt="Login page with a web password field" width="560"> | <img src="docs/mobile.png" alt="Dashboard on a phone in dark mode" width="220"> |
 
-- SSH address and connect command, with a copy button and a Termius link
+- SSH address, connect command and connection details, each with a copy button
+- Ready-to-copy commands to upload and download files, open SFTP and forward a port
+- Gauges for CPU, memory, disk and volume, which turn amber at 75% and red at 90%
 - CPU and network charts for the last 3 minutes, updated every 3 seconds
-- RAM, disk and volume usage, load, uptime and processor details
-- Colours that match the distro: Ubuntu, Debian, Rocky or Oracle
-- Light and dark mode, following your device until you switch it yourself
+- Four styles to pick from in the header: your distro's colours (Ubuntu, Debian,
+  Rocky or Oracle), Terminal, Glass and Minimal
+- Light and dark mode, following your device until you switch it yourself.
+  Terminal is always dark. The browser remembers your choices
 
 The page is off when `WEB_PASSWORD` is empty. If the domain does not load, check
 that it points at the port in the `info page served on port ...` log line.
